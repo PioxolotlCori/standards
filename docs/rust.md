@@ -150,7 +150,7 @@ z przeklikaniem frontu. Testów jednostkowych nie piszemy dla prostego kodu łą
 
 | Rodzaj | Obowiązkowy dla | Jak |
 |---|---|---|
-| od końca do końca (e2e) | każdy scenariusz ze specyfikacji | prawdziwa usługa z Postgresem i NATS w kontenerach; znacznik `// spec: BOT-1.2` (format maszynowni) |
+| od końca do końca (e2e) | każdy scenariusz ze specyfikacji | prawdziwa usługa z Postgresem i NATS w kontenerach; znacznik `// spec: BOT-001.2` (format maszynowni: wymaganie `BOT-001`, scenariusz `.2`) |
 | front | każdy ekran ze scenariuszem w specyfikacji | Playwright w TypeScript, w katalogu `e2e/`: przeklikanie ścieżki, zrzuty ekranu do porównania. Jedyny wyjątek od „wszystko w Rust”, bo w Rust nie ma równie dobrego narzędzia |
 | strażnika | każda reguła uprawnień | tabela przypadków i `proptest`: żadna kombinacja nie daje więcej, niż pozwala rola (dziecko nie dostanie się do świata Forsped) |
 | kontraktu | każdy trait i API między usługami | jeden zestaw na obie implementacje; migawki OpenAPI i schematów zdarzeń w `insta` |

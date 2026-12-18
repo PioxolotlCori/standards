@@ -4,7 +4,7 @@
 
 Stan na: 2026-12-19. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
 kompilowalnym crate'em `cori-service-template`. CI tego repo zakłada z niego usługę skryptem i przepuszcza ją przez
-format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
+format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
 (`PioxolotlCori/discord`); sprawdzony na repo próbnym `PioxolotlCori/template-trial`.
 
 ## Co daje
@@ -16,7 +16,7 @@ format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć nieza
 | `deny.toml` | podatności, licencje, źródła, zakaz OpenSSL | [security.md](security.md) |
 | `src/config.rs` | konfiguracja ze źródła nazwanych wartości (bez `set_var`, które w edycji 2024 jest `unsafe`) | [rust.md](rust.md), „`forbid(unsafe_code)`” |
 | `src/health.rs`, `src/main.rs` | logi JSON przez `tracing`, hak paniki, SIGTERM, podkomenda `health` i plik bicia serca | [rust.md](rust.md), „Błędy, logi, panika”, „Kontenery” |
-| `tests/docs.rs` | każdy scenariusz z `openspec/specs/` ma test (to samo sprawdza `masz check` U2 na raporcie JUnit; test w Ruście działa też bez `masz`); każdy test ze znacznikiem `spec:` ma asercję (N7 maszynowni); `docs/baza.md` opisuje każdą kolumnę migracji | definicja „gotowe”, mapa danych RODO |
+| `tests/docs.rs` | każdy scenariusz z `openspec/specs/` ma test (to samo sprawdza `masz check`: U2 test istnieje, U3 znacznik wskazuje scenariusz, U4 test przeszedł w raporcie JUnit; test w Ruście działa też bez `masz`); test ze znacznikiem `spec:` nie jest `#[ignore]` (N6) i ma asercję (N7 maszynowni); znaczniki tylko w testach; `docs/baza.md` opisuje każdą kolumnę migracji | definicja „gotowe”, mapa danych RODO |
 | `tests/process.rs` | wzór testu od końca do końca: prawdziwa binarka uruchomiona jak w kontenerze, czekanie na wiersz logu zamiast `sleep`, SIGTERM przez systemowe `kill` (bez `unsafe`) | [rust.md](rust.md), „Testy” |
 | `openspec/`, `.masz/config.toml` | specyfikacja w formacie OpenSpec (wymagania `SVC-NNN`, scenariusze `SVC-NNN.n`) i ustawienia maszynowni z pakietem `rust` | maszynownia, ADR 0004, 0005, 0014 |
 | `.config/nextest.toml` | profil `ci` z raportem JUnit (`target/nextest/ci/junit.xml`) dla `masz check` U4 | [rust.md](rust.md), „Testy” |
@@ -71,7 +71,10 @@ bo wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze, a to
 każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, także gniazdo Dockera). Po zgodzie:
 `PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w `.woodpecker.yaml` kroków `check` i `build`
 wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
-`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`).
+`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Raport JUnit zostaje wtedy w
+`target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
+liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
+zmian; po podbiciu nextest sprawdź to ponownie (`test -s target/nextest/ci/junit.xml` w kroku `template` tego repo).
 
 ## Czego szablon nie ma i jak to dołożyć
 
@@ -87,4 +90,4 @@ wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-t
 Zmiana szablonu idzie przez PR w tym repo; krok `template` w [.woodpecker.yaml](../.woodpecker.yaml) zakłada z niego
 usługę i sprawdza ją tak jak CI usługi (bez obrazu). Zmiana, która dotyka obrazu albo potoku, wymaga też przebiegu na
 repo próbnym `PioxolotlCori/template-trial` (wygenerować ponownie, PR, zielony potok). Wersje narzędzi z sumą
-kontrolną (`cargo-deny`, `cargo-auditable`) podnosi się ręcznie razem z sumą z wydania na GitHubie.
+kontrolną (`cargo-deny`, `cargo-nextest`, `cargo-auditable`) podnosi się ręcznie razem z sumą z wydania na GitHubie.
