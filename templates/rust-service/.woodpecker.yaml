@@ -9,7 +9,7 @@ when:
 # Full history and the target branch of a PR: `masz check` diffs against it (only the clone step has git credentials).
 clone:
   git:
-    image: woodpeckerci/plugin-git
+    image: docker.io/woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
     settings:
       partial: false
       depth: 0
@@ -54,13 +54,14 @@ steps:
         set -eu
         git config --global --add safe.directory "$PWD"
         if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
-          base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD || true)"
+          # a PR always has a base; without it the diff rules (U5, U7, U9) would see nothing, so the step fails
+          base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD)"
         else
           base="${CI_PREV_COMMIT_SHA:-}"
-        fi
-        # first commit, manual run or unknown commit: the whole tree against itself (layout and spec rules still run)
-        if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-          base="$(git rev-parse HEAD)"
+          # push: first commit, manual run or unknown commit -> the tree against itself (layout and spec rules run)
+          if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD)"
+          fi
         fi
         uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$MASZ_REF" masz check --base "$base" --junit target/nextest/ci/junit.xml
 

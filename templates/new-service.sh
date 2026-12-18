@@ -15,7 +15,7 @@ prefix=$2
 target=$3
 
 echo "$name" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || { echo "repo-name must be lowercase letters, digits and dashes" >&2; exit 2; }
-echo "$prefix" | grep -Eq '^[A-Z]{2,5}$' || { echo "SPEC-PREFIX must be 2-5 uppercase letters" >&2; exit 2; }
+echo "$prefix" | grep -Eq '^[A-Z]{3}$' || { echo "SPEC-PREFIX must be 3 uppercase letters (maszynownia: one prefix per capability)" >&2; exit 2; }
 [ ! -e "$target" ] || { echo "$target already exists" >&2; exit 2; }
 
 template=$(cd "$(dirname "$0")/rust-service" && pwd)

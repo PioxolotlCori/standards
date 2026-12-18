@@ -1,51 +1,22 @@
 //! Documentation that cannot drift from the code: every scenario of the specification has a test marker, every
-//! marked test asserts something (N7 of maszynownia), and the data map describes every column of the migrations
-//! (when there are any). `masz check` (U2-U4) checks scenario coverage too, against the `JUnit` report; this file keeps
-//! a Rust-side check that runs with `cargo test` alone, also where `masz` does not run.
+//! marked test runs and asserts something (N6, N7 of maszynownia), and the data map describes every column of the
+//! migrations (when there are any). `masz check` checks scenario coverage too (U2-U4, against the `JUnit` report of
+//! nextest); this file keeps a Rust-side check that runs with `cargo test` alone, also where `masz` does not run.
 #![expect(
     clippy::panic,
     clippy::string_slice,
     reason = "test helpers parse ASCII markers and must fail loudly"
 )]
 
+mod support;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Prefix of scenario identifiers in `openspec/specs/**/spec.md`, e.g. `SVC-001.2`.
-const PREFIX: &str = "SVC-";
-/// Test marker. Built from two parts so this file does not mark itself.
-const MARKER: &str = concat!("//", " spec:");
-/// What counts as an assertion in a marked test (N7). `#[should_panic]` on the test counts too.
-const ASSERTIONS: [&str; 6] = [
-    "assert!(",
-    "assert_eq!(",
-    "assert_ne!(",
-    "assert_matches!(",
-    ".unwrap_err()",
-    ".expect_err(",
-];
+use support::{Source, asserts, markers, scenario_id, tests};
 
 fn read(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
-}
-
-/// All scenario identifiers (`PREFIX` + `NNN.n`) in a text.
-fn scenario_ids(text: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    let mut rest = text;
-    while let Some(pos) = rest.find(PREFIX) {
-        let tail = &rest[pos + PREFIX.len()..];
-        let id: String = tail
-            .chars()
-            .take_while(|c| c.is_ascii_digit() || *c == '.')
-            .collect();
-        let id = id.trim_end_matches('.');
-        if id.contains('.') {
-            ids.push(format!("{PREFIX}{id}"));
-        }
-        rest = tail;
-    }
-    ids
 }
 
 /// Files under `dir` (recursively) accepted by `keep`, sorted.
@@ -64,7 +35,7 @@ fn files(dir: &Path, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
     out.sort();
 }
 
-/// Rust test sources: `tests/**/*.rs` and `src/**` files or directories named `tests`.
+/// Rust test sources: `tests/**/*.rs` and `src/**` files or directories named `tests` (as `.masz/config.toml`).
 fn test_files() -> Vec<PathBuf> {
     let is_test = |p: &Path| {
         p.extension().is_some_and(|e| e == "rs") && p.to_string_lossy().contains("tests")
@@ -75,134 +46,199 @@ fn test_files() -> Vec<PathBuf> {
     out
 }
 
-#[test]
-fn every_scenario_has_a_test() {
-    // Defect: a requirement in openspec/specs/ has no test and nobody notices that it is unverified.
+/// Scenario ids of every `#### Scenario:` heading in `openspec/specs/**/spec.md`, and the headings without one.
+fn scenarios() -> (Vec<String>, Vec<String>) {
     let mut specs = Vec::new();
     files(
         Path::new("openspec/specs"),
         &|p| p.file_name().is_some_and(|n| n == "spec.md"),
         &mut specs,
     );
-    assert!(!specs.is_empty(), "openspec/specs/ has no spec.md");
-    let markers: Vec<String> = test_files()
-        .iter()
-        .flat_map(|f| {
-            read(f)
-                .lines()
-                .filter(|l| l.contains(MARKER))
-                .flat_map(scenario_ids)
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    let scenarios: Vec<String> = specs
-        .iter()
-        .flat_map(|f| {
-            read(f)
-                .lines()
-                .filter(|l| l.trim_start().starts_with("#### Scenario:"))
-                .filter_map(|l| scenario_ids(l).into_iter().next())
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    assert!(!scenarios.is_empty(), "openspec/specs/ has no scenarios");
-    let missing: Vec<&String> = scenarios
-        .iter()
-        .filter(|id| !markers.contains(id))
-        .collect();
+    let (mut ids, mut broken) = (Vec::new(), Vec::new());
+    for spec in specs {
+        for line in read(&spec).lines() {
+            let Some(rest) = line.trim_start().strip_prefix("#### Scenario:") else {
+                continue;
+            };
+            let chars: Vec<char> = rest.trim_start().chars().collect();
+            match scenario_id(&chars, 0) {
+                Some((id, _)) => ids.push(id),
+                None => broken.push(format!("{}: {line}", spec.display())),
+            }
+        }
+    }
+    (ids, broken)
+}
+
+/// Problems of one test source: (scenario ids marked on tests, problems: stray markers, ignored or unasserted tests).
+fn check_source(name: &str, text: &str) -> (Vec<String>, Vec<String>) {
+    let src = Source::new(text);
+    let found = tests(&src);
+    let (mut covered, mut problems) = (Vec::new(), Vec::new());
+    for (at, ids) in markers(&src) {
+        let Some(owner) = found.iter().find(|t| t.span.0 <= at && at <= t.span.1) else {
+            problems.push(format!("{name}: marker {ids:?} outside any test function"));
+            continue;
+        };
+        if owner.ignored {
+            problems.push(format!(
+                "{name}: {} is #[ignore]d but marks {ids:?} (N6)",
+                owner.name
+            ));
+        } else if !owner.should_panic && !asserts(&src.code, owner.body) {
+            problems.push(format!(
+                "{name}: {} marks {ids:?} but asserts nothing (N7)",
+                owner.name
+            ));
+        }
+        covered.extend(ids);
+    }
+    (covered, problems)
+}
+
+#[test]
+fn every_scenario_has_a_running_asserting_test() {
+    // Defect: a requirement in openspec/specs/ has no test, or only an ignored or assertion-free one, and nobody
+    // notices that it is unverified (N6, N7).
+    let (ids, broken) = scenarios();
+    assert!(!ids.is_empty(), "openspec/specs/ has no scenarios");
+    assert!(
+        broken.is_empty(),
+        "scenario headings without an id: {broken:?}"
+    );
+    let (mut covered, mut problems) = (Vec::new(), Vec::new());
+    for file in test_files() {
+        let (c, p) = check_source(&file.display().to_string(), &read(&file));
+        covered.extend(c);
+        problems.extend(p);
+    }
+    assert!(problems.is_empty(), "{problems:#?}");
+    let missing: Vec<&String> = ids.iter().filter(|id| !covered.contains(id)).collect();
     assert!(
         missing.is_empty(),
         "scenarios without a test marker: {missing:?}"
     );
 }
 
-/// Names of test functions that carry a spec marker but assert nothing (N7). A test starts at an attribute line
-/// ending in `test]` or `test(...)]` (`#[test]`, `#[tokio::test]`, `#[sqlx::test(...)]`); its body is matched by
-/// counting braces, which is enough for test code (a brace inside a string literal can mislead it: then the test is
-/// reported, never hidden, unless the string also holds an assertion).
-fn unasserted(source: &str) -> Vec<String> {
-    let lines: Vec<&str> = source.lines().collect();
-    let mut found = Vec::new();
-    let mut attrs = String::new();
-    let mut at = 0;
-    while at < lines.len() {
-        let line = lines.get(at).copied().unwrap_or_default().trim();
-        at += 1;
-        if line.starts_with("#[") {
-            attrs.push_str(line);
-            continue;
-        }
-        if line.is_empty() || line.starts_with("//") {
-            continue; // comments between the attributes and `fn` keep the attributes
-        }
-        let is_test = attrs.contains("test]") || attrs.contains("test(");
-        let name = line
-            .split("fn ")
-            .nth(1)
-            .and_then(|rest| rest.split(['(', '<']).next())
-            .map(str::to_owned);
-        let should_panic = attrs.contains("should_panic");
-        attrs.clear();
-        let (Some(name), true) = (name, is_test) else {
-            continue;
-        };
-        let mut depth = 0_i32;
-        let mut body = String::new();
-        let mut opened = false;
-        at -= 1;
-        while at < lines.len() {
-            let text = lines.get(at).copied().unwrap_or_default();
-            at += 1;
-            body.push_str(text);
-            body.push('\n');
-            depth += i32::try_from(text.matches('{').count()).unwrap_or(0);
-            depth -= i32::try_from(text.matches('}').count()).unwrap_or(0);
-            opened |= text.contains('{');
-            if opened && depth <= 0 {
-                break;
-            }
-        }
-        let asserts = should_panic || ASSERTIONS.iter().any(|a| body.contains(a));
-        if body.contains(MARKER) && !asserts {
-            found.push(name);
-        }
-    }
-    found
+/// `check_source` problems for a sample where `@SPEC` stands for the marker (kept out of this file's own comments).
+fn problems_in(sample: &str) -> Vec<String> {
+    let marker = concat!("//", " spec:");
+    check_source("sample.rs", &sample.replace("@SPEC", marker)).1
 }
 
 #[test]
-fn every_marked_test_asserts_something() {
-    // Defect: a test carries `spec:` and passes without checking anything, so the scenario looks verified (N7).
-    let offenders: Vec<String> = test_files()
-        .iter()
-        .flat_map(|f| {
-            unasserted(&read(f))
-                .into_iter()
-                .map(|name| format!("{}: {name}", f.display()))
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    assert!(
-        offenders.is_empty(),
-        "tests with a spec marker and no assertion: {offenders:?}"
-    );
+fn assertions_in_comments_strings_or_lookalike_macros_do_not_count() {
+    // Defect: N7 is satisfied by `// assert!`, by "assert!(x)" in a string or by an own `my_assert!` macro.
+    let sample = r#"
+#[test]
+fn in_comment() {
+    @SPEC SVC-001.1
+    // assert!(true);
+    /* assert_eq!(1, 1) */
 }
 
 #[test]
-fn a_marked_test_without_assertion_is_reported() {
-    // Defect: the N7 check above passes everything, e.g. after a change of the marker or the attribute parsing.
-    let marker = MARKER;
-    let source = format!(
-        "#[test]\nfn only_runs() {{\n    {marker} SVC-001.1\n    let _ = 1 + 1;\n}}\n\n\
-         #[tokio::test]\nasync fn checks() {{\n    {marker} SVC-001.1\n    assert_eq!(2, 1 + 1);\n}}\n\n\
-         #[test]\n#[should_panic(expected = \"boom\")]\nfn panics() {{\n    {marker} SVC-001.1\n    run();\n}}\n\n\
-         #[test]\n// a comment between the attribute and fn\nfn also_runs() {{\n    {marker} SVC-001.1\n}}\n\n\
-         #[test]\nfn unmarked() {{\n    let _ = 2;\n}}\n"
-    );
-    assert_eq!(
-        unasserted(&source),
-        vec!["only_runs".to_owned(), "also_runs".to_owned()]
-    );
+fn in_string() {
+    @SPEC SVC-001.1
+    let _ = "assert!(x)";
+    let _ = r"assert_eq!(1, 1)";
+}
+
+#[test]
+fn own_macro() {
+    @SPEC SVC-001.1
+    my_assert!();
+}
+"#;
+    let found = problems_in(sample);
+    assert_eq!(found.len(), 3, "{found:#?}");
+}
+
+#[test]
+fn real_assertions_count() {
+    // Defect: N7 rejects good tests (insta snapshots, `assert!` with braces, `should_panic`, `unwrap_err`).
+    let sample = r#"
+#[test]
+fn snapshot() {
+    @SPEC SVC-001.1
+    insta::assert_snapshot!(render());
+}
+
+#[tokio::test]
+async fn braces() {
+    @SPEC SVC-001.1
+    assert! { ok() };
+}
+
+#[test]
+#[should_panic(expected = "boom")]
+fn panics() {
+    @SPEC SVC-001.1
+    run();
+}
+
+#[test]
+fn fails() {
+    @SPEC SVC-001.1
+    let _ = parse("x").unwrap_err();
+}
+"#;
+    assert_eq!(problems_in(sample), Vec::<String>::new());
+}
+
+#[test]
+fn tests_are_found_however_they_are_written() {
+    // Defect: a multi-line attribute, a marker above `#[test]`, `#[ test ]`, `cfg_attr(.., test)` or a stray brace
+    // in a string hides an unasserted test from N7.
+    let sample = r#"
+#[test]
+#[expect(
+    clippy::unwrap_used,
+    reason = "x"
+)]
+fn multi_line_attribute() {
+    @SPEC SVC-001.1
+}
+
+@SPEC SVC-001.1
+#[ test ]
+fn marker_above() {
+    let _ = "}";
+}
+
+#[cfg_attr(unix, test)]
+fn cfg_attr_test() {
+    let _ = '{';
+    @SPEC SVC-001.1
+}
+
+fn helper() {
+    assert!(true);
+}
+"#;
+    let found = problems_in(sample);
+    assert_eq!(found.len(), 3, "{found:#?}");
+}
+
+#[test]
+fn ignored_marked_tests_and_stray_markers_fail() {
+    // Defect: an `#[ignore]`d test or a marker outside any test counts as coverage (N6).
+    let sample = r#"
+#[test]
+#[ignore = "should_panic later"]
+fn ignored() {
+    @SPEC SVC-001.1
+    assert!(false);
+}
+
+fn not_a_test() {
+    @SPEC SVC-001.1
+    assert!(true);
+}
+"#;
+    let found = problems_in(sample);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(found.iter().any(|p| p.contains("N6")), "{found:#?}");
 }
 
 /// `(table, column)` of every `CREATE TABLE name (...)` in `migrations/*.sql`.
