@@ -14,6 +14,13 @@ steps:
     commands:
       - gitleaks dir . --redact --no-banner
 
+  # Pipelines must compile in Woodpecker: a YAML slip (e.g. `: *` read as an alias) stops the pipeline before any step.
+  - name: pipeline-lint
+    depends_on: []
+    image: docker.io/woodpeckerci/woodpecker-cli:v3.21.0
+    commands:
+      - woodpecker-cli lint .woodpecker.yaml templates/rust-service/.woodpecker.yaml
+
   # The template must stay a working service: generate one with the script and run the checks of a service's CI.
   - name: template
     depends_on: []

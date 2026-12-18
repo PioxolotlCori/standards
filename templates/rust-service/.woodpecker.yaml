@@ -116,7 +116,7 @@ steps:
       - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
       - trivy image --format cyclonedx --output sbom.cdx.json ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
       - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
-      - echo "Rust crates in SBOM:" && grep -o '"purl": *"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
+      - echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
     when:
       - event: [push, manual]
         branch: main
