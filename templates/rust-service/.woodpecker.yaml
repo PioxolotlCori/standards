@@ -1,7 +1,10 @@
 # CI of cori-service-template (Woodpecker on ci.maszlanka.pl). Generated from templates/rust-service in
 # PioxolotlCori/standards; the standard is docs/rust.md and docs/security.md there.
+# Branches are checked through their pull request; a push runs the pipeline only on main (no second run per PR commit).
 when:
-  - event: [push, pull_request, manual]
+  - event: [pull_request, manual]
+  - event: push
+    branch: main
 
 variables:
   - &rust_image docker.io/library/rust:1.100.1-trixie
