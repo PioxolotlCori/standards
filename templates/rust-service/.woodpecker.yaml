@@ -50,9 +50,27 @@ steps:
     commands:
       - trivy fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed .
 
-  # Pull request: the Dockerfile is built (not pushed) in parallel with the checks, so a broken image never reaches main.
+  # Release binary for the image, compiled once in CI (not inside Kaniko). nas-vm has 2 vCPU in total, so steps run
+  # one after another. Pull requests build it only when the image recipe changes; main always.
+  # Compilation cache (named Docker volumes, needs trusted volumes on the repo): docs/template.md in standards.
+  - name: build
+    depends_on: [check]
+    image: *rust_image
+    commands:
+      - curl -fsSL -o /tmp/auditable.tar.xz https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz
+      - echo "6de0005fc0d414551da45d679bca258565d521ff8ee51c9da10ceed6b957a033  /tmp/auditable.tar.xz" | sha256sum -c -
+      - tar -xJf /tmp/auditable.tar.xz -C /usr/local/cargo/bin --strip-components=1 cargo-auditable-x86_64-unknown-linux-musl/cargo-auditable
+      - cargo auditable build --release --locked
+      - mkdir -p dist && cp target/release/cori-service-template dist/
+    when:
+      - event: [push, manual]
+        branch: main
+      - event: pull_request
+        path: [Dockerfile, .dockerignore, .woodpecker.yaml, rust-toolchain.toml]
+
+  # Pull request that changes the image recipe: the image is built (not pushed), so a broken image never reaches main.
   - name: image-build
-    depends_on: []
+    depends_on: [build]
     image: *kaniko_image
     settings:
       dry-run: true
@@ -61,11 +79,13 @@ steps:
       context: .
       build_args:
         - REVISION=${CI_COMMIT_SHA}
+        - BINARY_FROM=prebuilt
     when:
       - event: pull_request
+        path: [Dockerfile, .dockerignore, .woodpecker.yaml, rust-toolchain.toml]
 
   - name: image
-    depends_on: [check, deny, markdown, secrets, deps-scan]
+    depends_on: [build, deny, markdown, secrets, deps-scan]
     image: *kaniko_image
     settings:
       registry: ghcr.io
@@ -77,6 +97,7 @@ steps:
       context: .
       build_args:
         - REVISION=${CI_COMMIT_SHA}
+        - BINARY_FROM=prebuilt
       username: PioxolotlCori
       password:
         from_secret: ghcr_token
@@ -95,7 +116,7 @@ steps:
       - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
       - trivy image --format cyclonedx --output sbom.cdx.json ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
       - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
-      - echo "Rust crates in SBOM:" && grep -c '"pkg:cargo/' sbom.cdx.json
+      - echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
     when:
       - event: [push, manual]
         branch: main

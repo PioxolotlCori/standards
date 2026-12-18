@@ -29,6 +29,7 @@ cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked --all-features
 cargo deny --locked check
 podman run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 dir . --redact --no-banner
+podman run --rm -v "$PWD:/w" -w /w docker.io/woodpeckerci/woodpecker-cli:v3.21.0 lint .woodpecker.yaml
 podman run --rm -v "$PWD:/app" -w /app docker.io/orhunp/git-cliff --output CHANGELOG.md   # lista zmian z commitów
 ```
 
