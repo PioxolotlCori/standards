@@ -21,7 +21,7 @@ fn defaults_apply_when_nothing_is_set() {
 #[test]
 fn invalid_value_stops_the_start_and_names_the_variable() {
     // Defect: a typo in the deployment is silently replaced by a default and nobody notices.
-    // spec: SVC-1.2
+    // spec: SVC-002.1
     for raw in ["abc", "0", "-5", ""] {
         let err = from(&[("CORI_HEARTBEAT_SECS", raw)]).unwrap_err();
         assert!(err.to_string().contains("CORI_HEARTBEAT_SECS"), "{err}");

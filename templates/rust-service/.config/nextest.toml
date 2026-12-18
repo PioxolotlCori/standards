@@ -1,0 +1,6 @@
+# cargo-nextest: the CI profile writes the JUnit report that `masz check` (U4) reads.
+[profile.ci]
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"   # -> target/nextest/ci/junit.xml

@@ -1,5 +1,7 @@
-//! Documentation that cannot drift from the code: every scenario of the specification has a test marker or is
-//! explicitly accepted by hand, and the data map describes every column of the migrations (when there are any).
+//! Documentation that cannot drift from the code: every scenario of the specification has a test marker, every
+//! marked test asserts something (N7 of maszynownia), and the data map describes every column of the migrations
+//! (when there are any). `masz check` (U2-U4) checks scenario coverage too, against the `JUnit` report; this file keeps
+//! a Rust-side check that runs with `cargo test` alone, also where `masz` does not run.
 #![expect(
     clippy::panic,
     clippy::string_slice,
@@ -7,18 +9,27 @@
 )]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// Prefix of scenario identifiers in `docs/spec.md`, e.g. `SVC-1.2`.
+/// Prefix of scenario identifiers in `openspec/specs/**/spec.md`, e.g. `SVC-001.2`.
 const PREFIX: &str = "SVC-";
-/// Words that mark a scenario accepted by hand instead of by a test.
-const MANUAL: &str = "akceptacja ręczna";
+/// Test marker. Built from two parts so this file does not mark itself.
+const MARKER: &str = concat!("//", " spec:");
+/// What counts as an assertion in a marked test (N7). `#[should_panic]` on the test counts too.
+const ASSERTIONS: [&str; 6] = [
+    "assert!(",
+    "assert_eq!(",
+    "assert_ne!(",
+    "assert_matches!(",
+    ".unwrap_err()",
+    ".expect_err(",
+];
 
-fn read(path: &str) -> String {
-    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"))
+fn read(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
 }
 
-/// All scenario identifiers (`PREFIX` + `x.y`) in a text.
+/// All scenario identifiers (`PREFIX` + `NNN.n`) in a text.
 fn scenario_ids(text: &str) -> Vec<String> {
     let mut ids = Vec::new();
     let mut rest = text;
@@ -37,45 +48,160 @@ fn scenario_ids(text: &str) -> Vec<String> {
     ids
 }
 
-fn test_sources(dir: &Path, out: &mut String) {
-    for entry in fs::read_dir(dir).unwrap() {
+/// Files under `dir` (recursively) accepted by `keep`, sorted.
+fn files(dir: &Path, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            test_sources(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs")
-            && path.to_string_lossy().contains("tests")
-        {
-            out.push_str(&fs::read_to_string(&path).unwrap());
+            files(&path, keep, out);
+        } else if keep(&path) {
+            out.push(path);
         }
     }
+    out.sort();
+}
+
+/// Rust test sources: `tests/**/*.rs` and `src/**` files or directories named `tests`.
+fn test_files() -> Vec<PathBuf> {
+    let is_test = |p: &Path| {
+        p.extension().is_some_and(|e| e == "rs") && p.to_string_lossy().contains("tests")
+    };
+    let mut out = Vec::new();
+    files(Path::new("src"), &is_test, &mut out);
+    files(Path::new("tests"), &is_test, &mut out);
+    out
 }
 
 #[test]
-fn every_scenario_has_a_test_or_manual_acceptance() {
-    // Defect: a requirement in docs/spec.md has no test and nobody notices that it is unverified.
-    let spec = read("docs/spec.md");
-    let mut sources = String::new();
-    test_sources(Path::new("src"), &mut sources);
-    test_sources(Path::new("tests"), &mut sources);
-    let markers: Vec<String> = sources
-        .lines()
-        .filter(|l| l.contains("spec:"))
-        .flat_map(scenario_ids)
-        .collect();
-    let scenarios: Vec<&str> = spec
-        .lines()
-        .filter(|l| l.trim_start().starts_with(&format!("- **{PREFIX}")))
-        .collect();
-    assert!(!scenarios.is_empty(), "docs/spec.md has no scenarios");
-    let missing: Vec<String> = scenarios
+fn every_scenario_has_a_test() {
+    // Defect: a requirement in openspec/specs/ has no test and nobody notices that it is unverified.
+    let mut specs = Vec::new();
+    files(
+        Path::new("openspec/specs"),
+        &|p| p.file_name().is_some_and(|n| n == "spec.md"),
+        &mut specs,
+    );
+    assert!(!specs.is_empty(), "openspec/specs/ has no spec.md");
+    let markers: Vec<String> = test_files()
         .iter()
-        .filter(|line| !line.contains(MANUAL))
-        .filter_map(|line| scenario_ids(line).into_iter().next())
+        .flat_map(|f| {
+            read(f)
+                .lines()
+                .filter(|l| l.contains(MARKER))
+                .flat_map(scenario_ids)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let scenarios: Vec<String> = specs
+        .iter()
+        .flat_map(|f| {
+            read(f)
+                .lines()
+                .filter(|l| l.trim_start().starts_with("#### Scenario:"))
+                .filter_map(|l| scenario_ids(l).into_iter().next())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(!scenarios.is_empty(), "openspec/specs/ has no scenarios");
+    let missing: Vec<&String> = scenarios
+        .iter()
         .filter(|id| !markers.contains(id))
         .collect();
     assert!(
         missing.is_empty(),
         "scenarios without a test marker: {missing:?}"
+    );
+}
+
+/// Names of test functions that carry a spec marker but assert nothing (N7). A test starts at an attribute line
+/// ending in `test]` or `test(...)]` (`#[test]`, `#[tokio::test]`, `#[sqlx::test(...)]`); its body is matched by
+/// counting braces, which is enough for test code (a brace inside a string literal can mislead it: then the test is
+/// reported, never hidden, unless the string also holds an assertion).
+fn unasserted(source: &str) -> Vec<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut found = Vec::new();
+    let mut attrs = String::new();
+    let mut at = 0;
+    while at < lines.len() {
+        let line = lines.get(at).copied().unwrap_or_default().trim();
+        at += 1;
+        if line.starts_with("#[") {
+            attrs.push_str(line);
+            continue;
+        }
+        if line.is_empty() || line.starts_with("//") {
+            continue; // comments between the attributes and `fn` keep the attributes
+        }
+        let is_test = attrs.contains("test]") || attrs.contains("test(");
+        let name = line
+            .split("fn ")
+            .nth(1)
+            .and_then(|rest| rest.split(['(', '<']).next())
+            .map(str::to_owned);
+        let should_panic = attrs.contains("should_panic");
+        attrs.clear();
+        let (Some(name), true) = (name, is_test) else {
+            continue;
+        };
+        let mut depth = 0_i32;
+        let mut body = String::new();
+        let mut opened = false;
+        at -= 1;
+        while at < lines.len() {
+            let text = lines.get(at).copied().unwrap_or_default();
+            at += 1;
+            body.push_str(text);
+            body.push('\n');
+            depth += i32::try_from(text.matches('{').count()).unwrap_or(0);
+            depth -= i32::try_from(text.matches('}').count()).unwrap_or(0);
+            opened |= text.contains('{');
+            if opened && depth <= 0 {
+                break;
+            }
+        }
+        let asserts = should_panic || ASSERTIONS.iter().any(|a| body.contains(a));
+        if body.contains(MARKER) && !asserts {
+            found.push(name);
+        }
+    }
+    found
+}
+
+#[test]
+fn every_marked_test_asserts_something() {
+    // Defect: a test carries `spec:` and passes without checking anything, so the scenario looks verified (N7).
+    let offenders: Vec<String> = test_files()
+        .iter()
+        .flat_map(|f| {
+            unasserted(&read(f))
+                .into_iter()
+                .map(|name| format!("{}: {name}", f.display()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "tests with a spec marker and no assertion: {offenders:?}"
+    );
+}
+
+#[test]
+fn a_marked_test_without_assertion_is_reported() {
+    // Defect: the N7 check above passes everything, e.g. after a change of the marker or the attribute parsing.
+    let marker = MARKER;
+    let source = format!(
+        "#[test]\nfn only_runs() {{\n    {marker} SVC-001.1\n    let _ = 1 + 1;\n}}\n\n\
+         #[tokio::test]\nasync fn checks() {{\n    {marker} SVC-001.1\n    assert_eq!(2, 1 + 1);\n}}\n\n\
+         #[test]\n#[should_panic(expected = \"boom\")]\nfn panics() {{\n    {marker} SVC-001.1\n    run();\n}}\n\n\
+         #[test]\n// a comment between the attribute and fn\nfn also_runs() {{\n    {marker} SVC-001.1\n}}\n\n\
+         #[test]\nfn unmarked() {{\n    let _ = 2;\n}}\n"
+    );
+    assert_eq!(
+        unasserted(&source),
+        vec!["only_runs".to_owned(), "also_runs".to_owned()]
     );
 }
 
@@ -130,7 +256,7 @@ fn data_map_describes_every_column() {
     if columns.is_empty() {
         return;
     }
-    let doc = read("docs/baza.md");
+    let doc = read(Path::new("docs/baza.md"));
     let missing: Vec<String> = columns
         .into_iter()
         .filter(|(_, column)| !doc.contains(&format!("| `{column}` |")))

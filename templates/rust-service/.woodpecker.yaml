@@ -6,8 +6,18 @@ when:
   - event: push
     branch: main
 
+# Full history and the target branch of a PR: `masz check` diffs against it (only the clone step has git credentials).
+clone:
+  git:
+    image: woodpeckerci/plugin-git
+    settings:
+      partial: false
+      depth: 0
+      fetch-target-branch: true
+
 variables:
   - &rust_image docker.io/library/rust:1.100.1-trixie
+  - &uv_image ghcr.io/astral-sh/uv:0.13.6-trixie@sha256:f09daa206efebee043d8e39ce5d71af377600e596fd22d504f7542a0886edc65
   - &kaniko_image docker.io/woodpeckerci/plugin-kaniko:2.3.5
   - &trivy_image ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
   - &gitleaks_image ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
@@ -20,7 +30,39 @@ steps:
       - cargo fmt --check
       - cargo clippy --locked --all-targets -- -D warnings
       - cargo clippy --locked --all-targets --all-features -- -D warnings
-      - cargo test --locked --all-features
+      # cargo-nextest: released binary with a checked digest (the publisher's .sha256 next to the release asset).
+      - curl -fsSL -o /tmp/nextest.tgz https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-musl.tar.gz
+      - echo "20e8811cceb5e48aadaec635b5f8429933d358ab701891f2eebb31a8e1c080a1  /tmp/nextest.tgz" | sha256sum -c -
+      - tar -xzf /tmp/nextest.tgz -C /usr/local/cargo/bin cargo-nextest
+      # JUnit report for `masz check` (U4): target/nextest/ci/junit.xml (.config/nextest.toml, profile ci)
+      - cargo nextest run --locked --all-features --profile ci
+      - cargo test --locked --all-features --doc
+
+  # maszynownia checks the trail requirement -> scenario -> test -> result on the JUnit report of `check`, plus
+  # layout and acceptance rules (masz check, rules in maszynownia docs/adr/0002). MASZ_REF pins the rules.
+  # maszynownia is a private repository: until it is reachable from CI, this step fails at the download. A read
+  # token would go in as a Woodpecker secret in the URL; nothing else in the step changes.
+  - name: masz
+    depends_on: [check]
+    image: *uv_image
+    environment:
+      MASZ_REF: 37dacac45bd053fe9e32171365d82bf51fdb8690
+      UV_PYTHON: "3.13"
+      PYTHONDONTWRITEBYTECODE: "1"
+    commands:
+      - |
+        set -eu
+        git config --global --add safe.directory "$PWD"
+        if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
+          base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD || true)"
+        else
+          base="${CI_PREV_COMMIT_SHA:-}"
+        fi
+        # first commit, manual run or unknown commit: the whole tree against itself (layout and spec rules still run)
+        if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+          base="$(git rev-parse HEAD)"
+        fi
+        uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$MASZ_REF" masz check --base "$base" --junit target/nextest/ci/junit.xml
 
   # Released binary with a checked digest instead of `cargo install` (9 minutes of compiling on nas-vm).
   - name: deny
@@ -85,7 +127,7 @@ steps:
         path: [Dockerfile, .dockerignore, .woodpecker.yaml, rust-toolchain.toml]
 
   - name: image
-    depends_on: [build, deny, markdown, secrets, deps-scan]
+    depends_on: [build, masz, deny, markdown, secrets, deps-scan]
     image: *kaniko_image
     settings:
       registry: ghcr.io

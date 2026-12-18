@@ -4,4 +4,4 @@
 
 | Krok | Co | Gotowe gdy |
 |---|---|---|
-| 1 | pierwsza wersja według [spec.md](spec.md) | definicja „gotowe” ze standardu spełniona |
+| 1 | pierwsza wersja według [specyfikacji](../openspec/specs/zycie-procesu/spec.md) | definicja „gotowe” ze standardu spełniona |

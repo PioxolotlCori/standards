@@ -2,7 +2,7 @@
 # Creates a new service repository from templates/rust-service.
 # Usage: templates/new-service.sh <repo-name> <SPEC-PREFIX> <target-dir>
 #   repo-name    GitHub repository in PioxolotlCori, lowercase with dashes (e.g. `kernel`); crate becomes cori-<repo-name>
-#   SPEC-PREFIX  uppercase prefix of scenario ids in docs/spec.md (e.g. `KRN` gives KRN-1.1)
+#   SPEC-PREFIX  uppercase prefix of requirement ids in openspec/specs/ (e.g. `KRN` gives KRN-001, scenario KRN-001.1)
 #   target-dir   new directory, must not exist
 set -eu
 
@@ -31,6 +31,6 @@ find "$target" -type f ! -path '*/target/*' -exec sed -i \
     -e "s/SVC-/$prefix-/g" \
     {} +
 today=$(date +%Y-%m-%d)
-sed -i "s/RRRR-MM-DD/$today/" "$target/docs/spec.md" "$target/docs/howto/instalacja.md"
+sed -i "s/RRRR-MM-DD/$today/" "$target/openspec/specs/zycie-procesu/spec.md" "$target/docs/howto/instalacja.md"
 
-echo "Created $target (crate cori-$name, scenarios $prefix-x.y). Next steps: docs/template.md in PioxolotlCori/standards."
+echo "Created $target (crate cori-$name, requirements $prefix-NNN, scenarios $prefix-NNN.n). Next steps: docs/template.md in PioxolotlCori/standards."
