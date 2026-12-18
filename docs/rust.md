@@ -117,7 +117,7 @@ do tego samego celu wymaga pola `duplicate_of_ok` z powodem. Katalog to zapis, n
 | telemetria | `tracing`, `tracing-subscriber`, `tracing-opentelemetry`, `opentelemetry-otlp` | eksport OTLP do magazynów Victoria |
 | CLI | `clap` | |
 | teksty dla ludzi | `fluent` | pliki `locales/pl/*.ftl`; miejsce na `en` od początku, tłumaczenie później |
-| testy: uruchamianie | `cargo-nextest` | na razie `cargo test` (odstępstwo O-19) |
+| testy: uruchamianie | `cargo-nextest` | profil `ci` z raportem JUnit dla `masz check` (szablon od 19.12.2026, O-19 zamknięte) |
 | testy: migawki | `insta` | OpenAPI, schematy zdarzeń, odpowiedzi |
 | testy: właściwości | `proptest` | strażnik, parsery, filtr danych wrażliwych |
 | testy: usługi zewnętrzne | `testcontainers` | Postgres i NATS w testach integracyjnych (Podman przez gniazdo zgodne z Dockerem) |
