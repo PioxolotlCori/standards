@@ -5,15 +5,15 @@ RODO), rejestr odstępstw od modelu docelowego. Repo jest prywatne, wszelkie pra
 
 ## Stan
 
-Krok K0, 18.12.2026. Treść standardu powstaje w warsztacie i leży na razie poza repo, w folderze `idea/`
-(pliki 08, 09 i 10). Trafi tutaj po uzgodnieniu szablonu repozytorium i sposobu użycia maszynowni.
-Teraz repo sprawdza ścieżkę CI: GitHub → Woodpecker (`ci.maszlanka.pl`) → agent budujący. Repo aktywne w Woodpeckerze
-od 18.12.2026.
+Krok K0, 18.12.2026. Standard przeszedł przez pierwszą usługę (bot Discorda, `PioxolotlCori/discord`) i leży tutaj;
+zmienia się tylko przez PR. Szablon usługi w Rust sprawdza CI tego repo i repo próbne `PioxolotlCori/template-trial`.
 
 ## Zawartość
 
 | Plik | Co w nim |
 |---|---|
+| [docs/](docs/README.md) | standard Rusta, bezpieczeństwo i zgodność, rejestr odstępstw, opis szablonu |
+| [templates/rust-service/](templates/rust-service/) | szablon repozytorium usługi w Rust (kompilowalny crate) |
+| [templates/new-service.sh](templates/new-service.sh) | zakłada nowe repo z szablonu: nazwa, prefiks scenariuszy, katalog |
 | [AGENTS.md](AGENTS.md) | zasady dla agentów pracujących w tym repo |
-| [.woodpecker.yaml](.woodpecker.yaml) | potok CI: kontrola markdownu |
-| [docs/](docs/README.md) | dokumentacja standardu (w budowie) |
+| [.woodpecker.yaml](.woodpecker.yaml) | potok CI: markdown, sekrety, szablon (format, clippy, testy, `cargo-deny`) |

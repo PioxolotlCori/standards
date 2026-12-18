@@ -7,3 +7,26 @@ steps:
     image: davidanson/markdownlint-cli2:v0.20.0
     commands:
       - markdownlint-cli2
+
+  - name: secrets
+    depends_on: []
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    commands:
+      - gitleaks dir . --redact --no-banner
+
+  # The template must stay a working service: generate one with the script and run the checks of a service's CI.
+  - name: template
+    depends_on: []
+    image: docker.io/library/rust:1.100.1-trixie
+    commands:
+      - sh templates/new-service.sh ci-check CIC /tmp/ci-check
+      - cd /tmp/ci-check
+      - rustup component add rustfmt clippy
+      - cargo fmt --check
+      - cargo clippy --locked --all-targets -- -D warnings
+      - cargo clippy --locked --all-targets --all-features -- -D warnings
+      - cargo test --locked --all-features
+      - curl -fsSL -o /tmp/deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+      - echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  /tmp/deny.tgz" | sha256sum -c -
+      - tar -xzf /tmp/deny.tgz -C /usr/local/cargo/bin --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
+      - cargo deny --locked check

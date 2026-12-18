@@ -1,0 +1,20 @@
+// Renovate (own instance on the NAS, config in Pioxolotl/InfraAutomation renovate.json5). Standard: monthly updates,
+// the agent merges on green CI (docs/rust.md in PioxolotlCori/standards). Takes effect only when the Renovate token
+// can see this repository. Tool versions with a pinned sha256 (cargo-deny in .woodpecker.yaml, cargo-auditable in
+// Dockerfile) are updated by hand together with the digest.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+  timezone: 'Europe/Warsaw',
+  schedule: ['* 0-8 1 * *'],
+  semanticCommits: 'enabled',
+  pinDigests: true,
+  labels: ['renovate'],
+  packageRules: [
+    {
+      // One toolchain version in rust-toolchain.toml, Dockerfile and .woodpecker.yaml.
+      matchDepNames: ['rust', 'docker.io/library/rust'],
+      groupName: 'rust toolchain',
+    },
+  ],
+}

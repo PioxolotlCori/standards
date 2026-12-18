@@ -1,0 +1,18 @@
+# Application part of the service manifest (standard 2.3, docs/services-standard.md in Pioxolotl/InfraAutomation):
+# only fields that change together with this repo's code. Deployment facts live in Pioxolotl/InfraAutomation
+# hosts/<host>/services/cori-service-template/service.deploy.yaml. Join key: `name`. Atlas joins both parts.
+schema: 2
+name: cori-service-template
+kind: app
+lifecycle: experimental
+owner: piotrek
+purpose: Jedno zdanie po polsku - czym jest usługa i komu służy.
+audience: family
+repo: PioxolotlCori/service-template
+project: cori
+tech: [Rust]
+tags: [cori]
+components:
+  - name: cori-service-template
+    role: Jedno zdanie - co robi proces.
+connections: []

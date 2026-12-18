@@ -1,0 +1,36 @@
+#!/bin/sh
+# Creates a new service repository from templates/rust-service.
+# Usage: templates/new-service.sh <repo-name> <SPEC-PREFIX> <target-dir>
+#   repo-name    GitHub repository in PioxolotlCori, lowercase with dashes (e.g. `kernel`); crate becomes cori-<repo-name>
+#   SPEC-PREFIX  uppercase prefix of scenario ids in docs/spec.md (e.g. `KRN` gives KRN-1.1)
+#   target-dir   new directory, must not exist
+set -eu
+
+if [ $# -ne 3 ]; then
+    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+fi
+name=$1
+prefix=$2
+target=$3
+
+echo "$name" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || { echo "repo-name must be lowercase letters, digits and dashes" >&2; exit 2; }
+echo "$prefix" | grep -Eq '^[A-Z]{2,5}$' || { echo "SPEC-PREFIX must be 2-5 uppercase letters" >&2; exit 2; }
+[ ! -e "$target" ] || { echo "$target already exists" >&2; exit 2; }
+
+template=$(cd "$(dirname "$0")/rust-service" && pwd)
+snake=$(echo "$name" | tr '-' '_')
+mkdir -p "$target"
+(cd "$template" && tar --exclude=./target -cf - .) | (cd "$target" && tar -xf -)
+
+# Order matters: the crate name contains the repo name.
+find "$target" -type f ! -path '*/target/*' -exec sed -i \
+    -e "s/cori-service-template/cori-$name/g" \
+    -e "s/cori_service_template/cori_$snake/g" \
+    -e "s/service-template/$name/g" \
+    -e "s/SVC-/$prefix-/g" \
+    {} +
+today=$(date +%Y-%m-%d)
+sed -i "s/RRRR-MM-DD/$today/" "$target/docs/spec.md" "$target/docs/howto/instalacja.md"
+
+echo "Created $target (crate cori-$name, scenarios $prefix-x.y). Next steps: docs/template.md in PioxolotlCori/standards."
