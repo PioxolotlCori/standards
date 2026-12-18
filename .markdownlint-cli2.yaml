@@ -1,0 +1,8 @@
+# Markdown rules (R11 of the old standard): structure yes, line length no.
+config:
+  default: true
+  MD013: false        # line length is not checked
+  MD033: false        # inline HTML allowed
+  MD060: false        # table column style
+globs:
+  - "**/*.md"

@@ -1,0 +1,9 @@
+# CI for the standards repo. Runs on the shared Woodpecker (ci.maszlanka.pl).
+when:
+  - event: [push, pull_request, manual]
+
+steps:
+  - name: markdown
+    image: davidanson/markdownlint-cli2:v0.20.0
+    commands:
+      - markdownlint-cli2
