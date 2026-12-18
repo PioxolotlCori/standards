@@ -19,7 +19,7 @@ format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć nieza
 | `tests/docs.rs` | każdy scenariusz specyfikacji ma test albo dopisek „akceptacja ręczna”; `docs/baza.md` opisuje każdą kolumnę migracji | definicja „gotowe”, mapa danych RODO |
 | `tests/process.rs` | wzór testu od końca do końca: prawdziwa binarka uruchomiona jak w kontenerze, czekanie na wiersz logu zamiast `sleep` | [rust.md](rust.md), „Testy” |
 | `Dockerfile` | `cargo auditable build` (crate'y Rusta widoczne w SBOM obrazu), distroless `nonroot`, `HEALTHCHECK` przez binarkę | [rust.md](rust.md), „Kontenery” |
-| `.woodpecker.yaml` | format, clippy ×2, testy, `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; w PR obraz bez wypychania, na `main` obraz, skan i SBOM | [security.md](security.md) |
+| `.woodpecker.yaml` | format, clippy ×2, testy, `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
 | `docs/` | `spec.md`, `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni) | definicja „gotowe”, punkt 5 |
 | `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa, aktualizacje | |
 
@@ -41,6 +41,16 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
 7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Docelowo jeden sekret
    organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo (odstępstwo O-17); wpisuje go człowiek.
+
+## Pamięć podręczna kompilacji
+
+`nas-vm` ma w sumie 2 vCPU (limit 2 CPU i 3 GiB na krok), więc zysk daje tylko mniej kompilacji. Bot ma pamięć
+podręczną w nazwanych wolumenach Dockera; potok `main` spadł z 28 do 9,4 min (18.12.2026). Szablon jej nie włącza,
+bo wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze, a to zmiana uprawnień: decyzja Piotrka dla
+każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, także gniazdo Dockera). Po zgodzie:
+`PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w `.woodpecker.yaml` kroków `check` i `build`
+wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
+`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`).
 
 ## Czego szablon nie ma i jak to dołożyć
 
