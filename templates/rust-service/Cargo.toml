@@ -1,0 +1,54 @@
+# Generated from PioxolotlCori/standards templates/rust-service. Lints and limits: docs/rust.md in standards.
+# The root package is also the workspace root: new modules become member crates with `[lints] workspace = true`.
+[workspace]
+
+[workspace.package]
+edition = "2024"
+license = "LicenseRef-Proprietary"
+
+[package]
+name = "cori-service-template"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "time"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json"] }
+
+[lints]
+workspace = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "warn"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+exit = "deny"
+string_slice = "deny"
+indexing_slicing = "warn"
+let_underscore_must_use = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "abort"   # a panic ends the process after the hook logs it; the supervisor restarts it (docs/rust.md)

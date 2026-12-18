@@ -1,0 +1,101 @@
+# CI of cori-service-template (Woodpecker on ci.maszlanka.pl). Generated from templates/rust-service in
+# PioxolotlCori/standards; the standard is docs/rust.md and docs/security.md there.
+# Branches are checked through their pull request; a push runs the pipeline only on main (no second run per PR commit).
+when:
+  - event: [pull_request, manual]
+  - event: push
+    branch: main
+
+variables:
+  - &rust_image docker.io/library/rust:1.100.1-trixie
+  - &kaniko_image docker.io/woodpeckerci/plugin-kaniko:2.3.5
+  - &trivy_image ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  - &gitleaks_image ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+steps:
+  - name: check
+    image: *rust_image
+    commands:
+      - rustup component add rustfmt clippy
+      - cargo fmt --check
+      - cargo clippy --locked --all-targets -- -D warnings
+      - cargo clippy --locked --all-targets --all-features -- -D warnings
+      - cargo test --locked --all-features
+
+  # Released binary with a checked digest instead of `cargo install` (9 minutes of compiling on nas-vm).
+  - name: deny
+    depends_on: []
+    image: *rust_image
+    commands:
+      - curl -fsSL -o /tmp/deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+      - echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  /tmp/deny.tgz" | sha256sum -c -
+      - tar -xzf /tmp/deny.tgz -C /usr/local/cargo/bin --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
+      - cargo deny --locked check
+
+  - name: markdown
+    depends_on: []
+    image: docker.io/davidanson/markdownlint-cli2:v0.20.0
+    commands:
+      - markdownlint-cli2
+
+  - name: secrets
+    depends_on: []
+    image: *gitleaks_image
+    commands:
+      - gitleaks dir . --redact --no-banner
+
+  - name: deps-scan
+    depends_on: []
+    image: *trivy_image
+    commands:
+      - trivy fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed .
+
+  # Pull request: the Dockerfile is built (not pushed) in parallel with the checks, so a broken image never reaches main.
+  - name: image-build
+    depends_on: []
+    image: *kaniko_image
+    settings:
+      dry-run: true
+      repo: pioxolotlcori/service-template
+      dockerfile: Dockerfile
+      context: .
+      build_args:
+        - REVISION=${CI_COMMIT_SHA}
+    when:
+      - event: pull_request
+
+  - name: image
+    depends_on: [check, deny, markdown, secrets, deps-scan]
+    image: *kaniko_image
+    settings:
+      registry: ghcr.io
+      repo: pioxolotlcori/service-template
+      tags:
+        - main
+        - sha-${CI_COMMIT_SHA:0:12}
+      dockerfile: Dockerfile
+      context: .
+      build_args:
+        - REVISION=${CI_COMMIT_SHA}
+      username: PioxolotlCori
+      password:
+        from_secret: ghcr_token
+    when:
+      - event: [push, manual]
+        branch: main
+
+  - name: image-scan-and-sbom
+    depends_on: [image]
+    image: *trivy_image
+    environment:
+      TRIVY_USERNAME: PioxolotlCori
+      TRIVY_PASSWORD:
+        from_secret: ghcr_token
+    commands:
+      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
+      - trivy image --format cyclonedx --output sbom.cdx.json ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
+      - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
+      - echo "Rust crates in SBOM:" && grep -c '"pkg:cargo/' sbom.cdx.json
+    when:
+      - event: [push, manual]
+        branch: main
