@@ -3,7 +3,7 @@
 # passes BINARY_FROM=prebuilt, so the image only copies dist/ (Kaniko skips the unused rust stage).
 ARG BINARY_FROM=source
 
-FROM docker.io/library/rust:1.100.1-trixie AS source
+FROM docker.io/library/rust:1.100.1-trixie@sha256:a3425cc9e3be1e8aca3742fa9d3e149779c8c53f444da067f6747d5d0d6af882 AS source
 # cargo-auditable embeds the dependency list in the binary, so trivy sees the Rust crates in the finished image (SBOM).
 ARG AUDITABLE_VERSION=v0.7.8
 ARG AUDITABLE_SHA256=6de0005fc0d414551da45d679bca258565d521ff8ee51c9da10ceed6b957a033
@@ -21,7 +21,7 @@ COPY --chmod=0755 dist/cori-service-template /service
 
 FROM ${BINARY_FROM} AS binary
 
-FROM gcr.io/distroless/cc-debian13:nonroot
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 ARG REVISION=unknown
 LABEL org.opencontainers.image.source="https://github.com/PioxolotlCori/service-template" \
       org.opencontainers.image.revision="$REVISION"

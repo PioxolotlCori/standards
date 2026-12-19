@@ -54,7 +54,7 @@ Ocena robocza, nie porada prawna. Do potwierdzenia, zanim Forsped zacznie sprzed
 | ujawnianie naprawionych podatności, kontakt | sekcja `Security` w liście zmian, `SECURITY.md`, `security.txt` na publicznych domenach | pliki w repo i na stronie |
 | zgłaszanie w 24 h / 72 h / 14 dni | strażnik zgodności liczy czas od wykrycia i przygotowuje projekt zgłoszenia na platformę ENISA | rejestr incydentów |
 | dokumentacja techniczna, okres wsparcia | generowana z repo: specyfikacje, architektura, SBOM, wyniki testów; okres wsparcia w manifeście usługi | paczka dokumentacji wydania |
-| łańcuch dostaw (NIS2 art. 21) | `cargo-deny` (źródła, licencje), rejestr dostawców zewnętrznych (modele AI, chmura, GitHub) z klasą danych, które dostają | rejestr dostawców |
+| łańcuch dostaw (NIS2 art. 21) | `cargo-deny` (źródła, licencje), obrazy przypięte digestem i podbijane przez Renovate, rejestr dostawców zewnętrznych (modele AI, chmura, GitHub) z klasą danych, które dostają | rejestr dostawców |
 | ciągłość działania | kopie poza domem (serwer brata), test odtworzenia | wyniki testów |
 | kryptografia | polityka: TLS 1.3, `age` i `sops` dla sekretów, rotacja kluczy przy odejściu urządzenia | polityka i dziennik rotacji |
 | zasoby i dostęp | Atlas zna każdą maszynę, usługę i wersję; comiesięczna kontrola 2FA na kontach (GitHub, Cloudflare, Discord) tam, gdzie pozwala API | inwentarz z Atlasu |

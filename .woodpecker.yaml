@@ -4,7 +4,7 @@ when:
 
 steps:
   - name: markdown
-    image: davidanson/markdownlint-cli2:v0.20.0
+    image: docker.io/davidanson/markdownlint-cli2:v0.20.0@sha256:8f7487027e6786a583da1c8be8b0541bbd17582a4b8fbe3e27a29d9f29fa77d0
     commands:
       - markdownlint-cli2
 
@@ -17,14 +17,14 @@ steps:
   # Pipelines must compile in Woodpecker: a YAML slip (e.g. `: *` read as an alias) stops the pipeline before any step.
   - name: pipeline-lint
     depends_on: []
-    image: docker.io/woodpeckerci/woodpecker-cli:v3.21.0-alpine   # the plain image has no shell for commands
+    image: docker.io/woodpeckerci/woodpecker-cli:v3.21.0-alpine@sha256:3206c2a7cdaacb25dea097cf0de0524756e5bd3754c69769244910e2215fdca2   # the plain image has no shell for commands
     commands:
       - woodpecker-cli lint .woodpecker.yaml templates/rust-service/.woodpecker.yaml
 
   # The template must stay a working service: generate one with the script and run the checks of a service's CI.
   - name: template
     depends_on: []
-    image: docker.io/library/rust:1.100.1-trixie
+    image: docker.io/library/rust:1.100.1-trixie@sha256:a3425cc9e3be1e8aca3742fa9d3e149779c8c53f444da067f6747d5d0d6af882
     environment:
       # Build outside the repo on purpose, as a service with a cache volume does: the JUnit report must still land in
       # target/nextest/ci/ of the repo (nextest store in .config/nextest.toml), where the `masz` step reads it.
