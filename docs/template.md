@@ -47,8 +47,8 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
    powstają zmianami OpenSpec (proces maszynowni). Krok `masz` w potoku pobiera maszynownię z GitHuba; dopóki repo
    maszynowni jest prywatne, ten krok nie przejdzie (decyzja: publiczne repo albo token tylko do odczytu).
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
-7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Docelowo jeden sekret
-   organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo (odstępstwo O-17); wpisuje go człowiek.
+7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Jeden sekret
+   organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo, ustawiany z sops przez jednostkę `woodpecker-secrets` w InfraAutomation (O-17 zamknięte); nowe repo nic nie robi.
 8. **Webhook `status` do deployera**, gdy usługa ma wpis `images` w `deployer.yaml` InfraAutomation (wdrożenie obrazu):
    zielone CI na `main` wdraża od razu, bez czekania na polling deployera (do godziny). Deployer nie sprawdza podpisu
    `status` i nie czyta treści (to tylko sygnał „sprawdź rejestr”), ale sekret musi być ustawiony, bo bez nagłówka
