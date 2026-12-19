@@ -3,7 +3,7 @@
 # that passes the new rules; what changed: the release notes of both repositories.
 [standards]
 repo = "https://github.com/PioxolotlCori/standards"
-tag = "v0.1.0"
+tag = "v0.1.1"
 
 [maszynownia]
 repo = "https://github.com/PioxolotlCori/maszynownia"
