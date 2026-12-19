@@ -43,6 +43,19 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
 7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Docelowo jeden sekret
    organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo (odstępstwo O-17); wpisuje go człowiek.
+8. **Webhook `status` do deployera**, gdy usługa ma wpis `images` w `deployer.yaml` InfraAutomation (wdrożenie obrazu):
+   zielone CI na `main` wdraża od razu, bez czekania na polling deployera (do godziny). Deployer nie sprawdza podpisu
+   `status` i nie czyta treści (to tylko sygnał „sprawdź rejestr”), ale sekret musi być ustawiony, bo bez nagłówka
+   podpisu Traefik zwraca 404; sekret jest losowy i nigdzie nie zapisany:
+
+   ```sh
+   gh api -X POST repos/PioxolotlCori/<nazwa>/hooks -f name=web -F active=true -f 'events[]=status' \
+     -f config[url]=https://deploy.maszlanka.pl/hooks/github -f config[content_type]=json \
+     -f "config[secret]=$(python -c 'import secrets; print(secrets.token_hex(32))')"
+   ```
+
+   Sprawdzenie: w `gh api repos/PioxolotlCori/<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
+   (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi sekretem; to oczekiwane).
 
 ## Pamięć podręczna kompilacji
 
