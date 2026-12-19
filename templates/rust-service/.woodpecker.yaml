@@ -83,7 +83,7 @@ steps:
         masz="git+https://github.com/PioxolotlCori/maszynownia"
         state=0
         uvx --from "$masz@$(pinned maszynownia)" masz wersje || state=$?
-        [ "$state" = 2 ] || exit "$state"
+        [ "$state" = 3 ] || exit "$state"   # masz wersje: 0 clean, 3 dirty, anything else = not measured
         newest() { git ls-remote --tags --refs "$1" | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V | tail -n 1; }
         echo "DIRTY: newer rules exist; bump .masz/wersje.toml in a PR of its own"
         new_masz="$(newest "$masz")"
@@ -99,7 +99,7 @@ steps:
           git clone -q --filter=blob:none --no-checkout "$std" /tmp/standards
           git -C /tmp/standards diff --stat "$(pinned standards)" "$new_std" -- templates/rust-service docs
         fi
-        exit 2
+        exit 3
 
   # Released binary with a checked digest instead of `cargo install` (9 minutes of compiling on nas-vm).
   - name: deny
