@@ -29,6 +29,10 @@ Bezpieczeństwo, zgodność i obserwowalność są w [09-bezpieczenstwo-i-zgodno
 
 - **Edycja 2024**, kanał stabilny przypięty w `rust-toolchain.toml`. Renovate podnosi wersję co miesiąc,
   agent scala sam po zielonym CI.
+- **Każdy obraz kontenera przypięty tagiem i digestem** (`tag@sha256:...`): obrazy bazowe w `Dockerfile`, obrazy
+  kroków i usług CI w `.woodpecker.yaml`. Ten sam tag może jutro wskazywać inny obraz, digest nie. Renovate
+  (`pinDigests: true` w `renovate.json5`) podbija tag i digest razem, co miesiąc, a łatki bezpieczeństwa obrazu
+  przychodzą tą samą drogą.
 - **`rustfmt` w ustawieniach domyślnych**, bez pliku konfiguracyjnego (opcje spoza domyślnych wymagają nightly).
 - **Bez nightly** w żadnym kroku, który buduje kod produkcyjny.
 - **TLS tylko przez `rustls`.** OpenSSL zakazany w `cargo-deny` (mniej podatności, statyczne budowanie).
