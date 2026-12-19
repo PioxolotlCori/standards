@@ -80,9 +80,9 @@ steps:
         set -eu
         git config --global --add safe.directory "$PWD"
         pinned() { sed -n "/^\[$1\]/,/^\[/s/^tag = \"\(v[0-9.]*\)\"$/\1/p" .masz/wersje.toml; }
-        masz="git+https://github.com/PioxolotlCori/maszynownia"
+        masz="https://github.com/PioxolotlCori/maszynownia"
         state=0
-        uvx --from "$masz@$(pinned maszynownia)" masz wersje || state=$?
+        uvx --from "git+$masz@$(pinned maszynownia)" masz wersje || state=$?
         [ "$state" = 3 ] || exit "$state"   # masz wersje: 0 clean, 3 dirty, anything else = not measured
         newest() { git ls-remote --tags --refs "$1" | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V | tail -n 1; }
         echo "DIRTY: newer rules exist; bump .masz/wersje.toml in a PR of its own"
@@ -90,7 +90,7 @@ steps:
         if [ "$new_masz" != "$(pinned maszynownia)" ]; then
           echo "--- masz check from $new_masz (what the bump would face)"
           # the tree against itself, as on a first push: layout and spec rules run, diff rules see nothing
-          uvx --from "$masz@$new_masz" masz check --base "$(git rev-parse HEAD)" --junit target/nextest/ci/junit.xml || true
+          uvx --from "git+$masz@$new_masz" masz check --base "$(git rev-parse HEAD)" --junit target/nextest/ci/junit.xml || true
         fi
         std="https://github.com/PioxolotlCori/standards"
         new_std="$(newest "$std")"
