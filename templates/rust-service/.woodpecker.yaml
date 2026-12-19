@@ -46,7 +46,7 @@ steps:
     depends_on: [check]
     image: *uv_image
     environment:
-      MASZ_REF: 37dacac45bd053fe9e32171365d82bf51fdb8690
+      MASZ_REF: c4a7bf7e06d1ca9445a50da2c61775703b8414bb
       UV_PYTHON: "3.13"
       PYTHONDONTWRITEBYTECODE: "1"
     commands:
