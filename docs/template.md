@@ -28,6 +28,8 @@ format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć nieza
 Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy sekretach.
 
 1. **Repo na GitHubie:** `gh repo create PioxolotlCori/<nazwa> --private --description "..."`.
+   Od razu dostęp dla Piotrka z prawem zapisu (zaproszenie, decyzja Piotrka z 19.12.2026, bez pytania):
+   `gh api -X PUT repos/PioxolotlCori/<nazwa>/collaborators/Pioxolotl -f permission=push`.
 2. **Pierwszy commit na `main`** bez kodu (sam README), zanim Woodpecker zobaczy repo, żeby pierwszy potok był od razu
    potokiem PR. W klonie ustaw pomocnika haseł `gh` lokalnie (git globalnie używa konta `Pioxolotl`):
    `git config credential.https://github.com.helper ""` i
