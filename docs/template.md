@@ -2,7 +2,7 @@
 
 [← Dokumentacja](README.md)
 
-Stan na: 2026-12-18. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
+Stan na: 2026-12-19. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
 kompilowalnym crate'em `cori-service-template`. CI tego repo zakłada z niego usługę skryptem i przepuszcza ją przez
 format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
 (`PioxolotlCori/discord`); sprawdzony na repo próbnym `PioxolotlCori/template-trial`.
