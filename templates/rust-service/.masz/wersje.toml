@@ -1,0 +1,10 @@
+# Rule versions this repository was last fully checked against (maszynownia ADR 0016). CI takes maszynownia from
+# this tag; `masz wersje` marks the repo dirty when a newer release exists. Bump = a PR of its own (gate file, U9)
+# that passes the new rules; what changed: the release notes of both repositories.
+[standards]
+repo = "https://github.com/PioxolotlCori/standards"
+tag = "v0.1.0"
+
+[maszynownia]
+repo = "https://github.com/PioxolotlCori/maszynownia"
+tag = "v0.1.0"

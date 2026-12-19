@@ -39,20 +39,20 @@ steps:
       - cargo test --locked --all-features --doc
 
   # maszynownia checks the trail requirement -> scenario -> test -> result on the JUnit report of `check`, plus
-  # layout and acceptance rules (masz check, rules in maszynownia docs/adr/0002). MASZ_REF pins the rules.
-  # maszynownia is a private repository: until it is reachable from CI, this step fails at the download. A read
-  # token would go in as a Woodpecker secret in the URL; nothing else in the step changes.
+  # layout and acceptance rules (masz check, rules in maszynownia docs/adr/0002). The release tag in
+  # .masz/wersje.toml pins the rules (maszynownia ADR 0016); the whole tree is checked on every run.
   - name: masz
     depends_on: [check]
     image: *uv_image
     environment:
-      MASZ_REF: 8a9e5b97c7fb39e24c7f74445df561a83dd51125
       UV_PYTHON: "3.13"
       PYTHONDONTWRITEBYTECODE: "1"
     commands:
       - |
         set -eu
         git config --global --add safe.directory "$PWD"
+        masz_ref="$(sed -n '/^\[maszynownia\]/,/^\[/s/^tag = "\(v[0-9.]*\)"$/\1/p' .masz/wersje.toml)"
+        [ -n "$masz_ref" ] || { echo "no [maszynownia] tag in .masz/wersje.toml"; exit 1; }
         if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
           # a PR always has a base; without it the diff rules (U5, U7, U9) would see nothing, so the step fails
           base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD)"
@@ -63,7 +63,43 @@ steps:
             base="$(git rev-parse HEAD)"
           fi
         fi
-        uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$MASZ_REF" masz check --base "$base" --junit target/nextest/ci/junit.xml
+        uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$masz_ref" masz check --base "$base" --junit target/nextest/ci/junit.xml
+
+  # Rule versions (maszynownia ADR 0016): this step is red when a newer release of the standard or of maszynownia
+  # exists ("dirty"); `failure: ignore` keeps the pipeline green. It then runs the newest maszynownia rules over the
+  # tree and lists the template files changed in the standard, i.e. what a bump PR has to bring in.
+  - name: wersje
+    depends_on: [check]
+    image: *uv_image
+    failure: ignore
+    environment:
+      UV_PYTHON: "3.13"
+      PYTHONDONTWRITEBYTECODE: "1"
+    commands:
+      - |
+        set -eu
+        git config --global --add safe.directory "$PWD"
+        pinned() { sed -n "/^\[$1\]/,/^\[/s/^tag = \"\(v[0-9.]*\)\"$/\1/p" .masz/wersje.toml; }
+        masz="git+https://github.com/PioxolotlCori/maszynownia"
+        state=0
+        uvx --from "$masz@$(pinned maszynownia)" masz wersje || state=$?
+        [ "$state" = 2 ] || exit "$state"
+        newest() { git ls-remote --tags --refs "$1" | sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V | tail -n 1; }
+        echo "DIRTY: newer rules exist; bump .masz/wersje.toml in a PR of its own"
+        new_masz="$(newest "$masz")"
+        if [ "$new_masz" != "$(pinned maszynownia)" ]; then
+          echo "--- masz check from $new_masz (what the bump would face)"
+          # the tree against itself, as on a first push: layout and spec rules run, diff rules see nothing
+          uvx --from "$masz@$new_masz" masz check --base "$(git rev-parse HEAD)" --junit target/nextest/ci/junit.xml || true
+        fi
+        std="https://github.com/PioxolotlCori/standards"
+        new_std="$(newest "$std")"
+        if [ "$new_std" != "$(pinned standards)" ]; then
+          echo "--- template files changed in the standard $(pinned standards)..$new_std"
+          git clone -q --filter=blob:none --no-checkout "$std" /tmp/standards
+          git -C /tmp/standards diff --stat "$(pinned standards)" "$new_std" -- templates/rust-service docs
+        fi
+        exit 2
 
   # Released binary with a checked digest instead of `cargo install` (9 minutes of compiling on nas-vm).
   - name: deny

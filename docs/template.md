@@ -21,7 +21,7 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 | `openspec/`, `.masz/config.toml` | specyfikacja w formacie OpenSpec (wymagania `SVC-NNN`, scenariusze `SVC-NNN.n`) i ustawienia maszynowni z pakietem `rust` | maszynownia, ADR 0004, 0005, 0014 |
 | `.config/nextest.toml` | profil `ci` z raportem JUnit (`target/nextest/ci/junit.xml`) dla `masz check` U4 | [rust.md](rust.md), „Testy” |
 | `Dockerfile` | `cargo auditable build` (crate'y Rusta widoczne w SBOM obrazu), distroless `nonroot`, `HEALTHCHECK` przez binarkę | [rust.md](rust.md), „Kontenery” |
-| `.woodpecker.yaml` | format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` przypięty do sha maszynowni (`MASZ_REF`), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
+| `.woodpecker.yaml` | format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` z wersji maszynowni przypiętej w `.masz/wersje.toml`, krok `wersje` (znacznik „dirty”), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
 | `docs/` | `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni; specyfikacja w `openspec/`) | definicja „gotowe”, punkt 5 |
 | `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa, aktualizacje | |
 
@@ -62,6 +62,25 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
 
    Sprawdzenie: w `gh api repos/PioxolotlCori/<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
    (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi sekretem; to oczekiwane).
+
+## Wersje zasad i wydania
+
+Repo usługi zapisuje w `.masz/wersje.toml` wersje (tagi wydań) `standards` i maszynowni, wobec których je ostatnio
+sprawdzono (maszynownia, ADR 0016). Krok `masz` pobiera maszynownię z tego tagu, więc nowe zasady nie oblewają PR-ów
+w repo, które jeszcze na nie nie przeszło.
+
+- **„Dirty”:** krok `wersje` (`masz wersje`) jest czerwony, gdy istnieje nowsze wydanie któregoś repo zasad; potok
+  zostaje zielony (`failure: ignore`). Ten sam krok uruchamia `masz check` z najnowszego tagu i wypisuje pliki
+  szablonu i dokumentów `standards` zmienione od przypiętej wersji, czyli to, co trzeba przenieść.
+- **Podbicie wersji:** osobny PR, który zmienia `.masz/wersje.toml` i przenosi zmiany szablonu. Plik przypięć jest
+  bramką (U9), więc w tym PR-ze nie ma kodu usługi. Krok `masz` sprawdza już całe drzewo nowymi zasadami i blokuje.
+  Zmian szablonu nic nie porównuje automatycznie (brak własnego checkera, O-04): pilnuje ich lista z kroku `wersje`
+  i recenzja.
+- **Wydanie `standards` albo maszynowni:** po scaleniu zmiany zasad tag `vX.Y.Z` na commicie scalenia z opisem zmian
+  (`gh release create vX.Y.Z --notes ...`). PATCH: poprawka bez nowego wymagania. MINOR: nowe wymaganie albo reguła,
+  która może oblać istniejące repo. MAJOR: zmiana, która wymaga przeróbek w repo (układ, format). Commit bez tagu
+  nie trafia do żadnego repo. W `standards` PR wydania podbija też `tag` w `templates/rust-service/.masz/wersje.toml`
+  na numer, który dostanie, żeby nowe repo startowały „czyste”.
 
 ## Pamięć podręczna kompilacji
 
