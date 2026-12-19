@@ -59,7 +59,7 @@ wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-t
 | Potrzeba | Jak | Wzór |
 |---|---|---|
 | Postgres | `sqlx` z `tls-rustls`, migracje w `migrations/`, `docs/baza.md`; w CI blok `services: postgres` i testy z bazą za feature `pg-tests` (`CORI_TEST_DATABASE_URL`) | `PioxolotlCori/discord` |
-| ślady i metryki OTLP | po wersji K0+ bota (odstępstwo O-08) trafi do szablonu | — |
+| ślady OTLP | eksporter `opentelemetry-otlp` za zmienną `OTEL_EXPORTER_OTLP_ENDPOINT` (bez niej wyłączony), połączenie w manifeście; metryki dopiero w K2 | `PioxolotlCori/discord` (`src/telemetry`) |
 | API HTTP | `axum`, kontrakt `utoipa`, migawka OpenAPI w `insta` | [rust.md](rust.md), katalog bibliotek |
 | teksty dla ludzi | pliki poza kodem (`texts/`, potem Fluent `locales/pl/`) | `PioxolotlCori/discord` |
 

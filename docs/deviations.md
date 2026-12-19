@@ -32,7 +32,6 @@ i zamknięcie odstępstwa to PR w tym repo.
 | O-05 | bez testów mutacyjnych | nie ma jeszcze modułów krytycznych | testy mogą niczego nie sprawdzać | powstaje strażnik (K2): mutanty co noc dla modułów krytycznych | K0 |
 | O-06 | strażnik zgodności jako cron Woodpeckera (nocny skan i porównanie z KEV), bez usługi, terminów i teczki | dowody i tak się zbierają; złożenie teczki to godzina | brak automatycznego licznika terminów napraw | z czegoś korzysta ktoś spoza rodziny (SaaS Forsped, instalacja brata) albo K3 | K0 |
 | O-07 | bez rekordów decyzji | bot w K0 nic nie decyduje | brak | pierwsza decyzja strażnika albo modelu (K2) | K0 |
-| O-08 | bot K0: tylko logi JSON (`tracing`) i `trace_id` w dzienniku, **bez eksportu OTLP** (stan 18.12.2026, wbrew pierwotnemu planowi K0) | pierwsza wersja bota miała dojść do NAS-a; eksporter OpenTelemetry to osobna iteracja | brak śladów w VictoriaTraces, brak metryk i kosztów modeli | następna wersja bota (eksporter OTLP), pełne metryki w K2 | K0 |
 | O-09 | bez rejestru dostępu do danych osobowych | nie ma jeszcze encji osób spoza rodziny | brak | pierwsze encje osób spoza rodziny (K3) | K0 |
 | O-10 | **rozmowa w jądrze, także rozmowy dzieci, idzie przez subskrypcję Claude** (Claude Code CLI w trybie bez okna, jak dziś w Hermesie i herdr), a nie przez klucz API | decyzja Piotrka z 18.12.2026: działa już w Hermesie, bez dodatkowych kosztów; trenowanie na danych wyłączone w ustawieniach konta | **(1) warunki:** dokumentacja Agent SDK mówi, że bez zgody Anthropic zewnętrzni twórcy nie mogą oferować w swoich produktach logowania claude.ai ani limitów subskrypcji. Użycie na własny użytek rodziny nie jest oferowaniem produktu, ale jest na granicy. **(2) limity:** rozmowy rodziny zużywają te same okna 5-godzinne i tygodniowe co agenci, więc trafiają do prognozy limitów (05). **(3) opóźnienie:** start CLI wydłuża czas do pierwszych słów; kryterium 2 s z K2 może nie przejść | instalacja dla kogokolwiek poza rodziną Piotrka (brat, sprzedaż) wymaga klucza API albo zgody Anthropic, bez wyjątku; poza tym: rozmowy rodziny zjadają limit potrzebny agentom albo pomiar K2 nie mieści się w 2 s. Przełączenie to jeden wiersz tabeli routingu modeli (kryterium K2) | K0 |
 | O-11 | tablica GitHub Projects jako kolejka zleceń zamiast kolejki w jądrze | zero budowania | kolejka poza dziennikiem, bez prognozy limitów | K2 | K0 |
@@ -47,4 +46,6 @@ i zamknięcie odstępstwa to PR w tym repo.
 
 ## Zamknięte odstępstwa
 
-Brak.
+| # | Odstępstwo | Zamknięte | Jak |
+|---|---|---|---|
+| O-08 | bot K0 bez eksportu OTLP (tylko logi JSON i `trace_id` w dzienniku) | 19.12.2026 | eksporter OTLP w bocie (`discord` #5), włączony w stacku `cori-discord` (InfraAutomation #392); pierwszy ślad `cori-discord` w VictoriaTraces 19.12.2026 08:01. Metryki i koszty modeli nie były warunkiem zamknięcia: to kryterium K2 |
