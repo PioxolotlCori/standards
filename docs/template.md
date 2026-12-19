@@ -74,7 +74,8 @@ wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-t
 `CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Raport JUnit zostaje wtedy w
 `target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
 liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
-zmian; po podbiciu nextest sprawdź to ponownie (`test -s target/nextest/ci/junit.xml` w kroku `template` tego repo).
+zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/tmp/target` i sprawdza `test -s target/nextest/ci/junit.xml`,
+więc podbicie nextest, które zmieni to zachowanie, obleje CI tutaj, a nie w potoku usługi.
 
 ## Czego szablon nie ma i jak to dołożyć
 

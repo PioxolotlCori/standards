@@ -241,6 +241,102 @@ fn not_a_test() {
     assert!(found.iter().any(|p| p.contains("N6")), "{found:#?}");
 }
 
+#[test]
+fn conditional_attributes_are_read_conservatively() {
+    // Defect: `cfg_attr(pred, should_panic)` excuses a test from asserting, or a nested predicate such as
+    // `all(unix, ignore, not(windows))` is read as an `ignore` or `test` attribute.
+    let sample = r#"
+#[test]
+#[cfg_attr(unix, should_panic)]
+fn conditional_panic() {
+    @SPEC SVC-001.1
+    run();
+}
+
+#[test]
+#[cfg_attr(all(unix, ignore, not(windows)), expect(dead_code))]
+fn nested_predicate() {
+    @SPEC SVC-001.1
+    assert!(ok());
+}
+
+#[cfg_attr(any(test, feature = "x"), expect(dead_code))]
+fn helper_not_a_test() {}
+
+#[cfg_attr(unix, ignore)]
+#[test]
+fn conditional_ignore() {
+    @SPEC SVC-001.1
+    assert!(true);
+}
+"#;
+    let found = problems_in(sample);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("conditional_panic") && p.contains("N7")),
+        "{found:#?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|p| p.contains("conditional_ignore") && p.contains("N6")),
+        "{found:#?}"
+    );
+    let names: Vec<String> = tests(&Source::new(sample))
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "conditional_panic",
+            "nested_predicate",
+            "conditional_ignore"
+        ]
+    );
+}
+
+#[test]
+fn proptest_assertions_count_and_macro_templates_are_not_tests() {
+    // Defect: `prop_assert_eq!` is rejected as no assertion, `prop_assume!` is accepted as one, or a test written
+    // inside a `macro_rules!` template counts as a real test with coverage.
+    let sample = r"
+#[test]
+fn property() {
+    @SPEC SVC-001.1
+    prop_assert_eq!(f(1), 1);
+}
+
+#[test]
+fn assumption_only() {
+    @SPEC SVC-001.1
+    prop_assume!(x > 0);
+}
+
+macro_rules! generate {
+    () => {
+        #[test]
+        fn generated() {
+            @SPEC SVC-001.1
+            assert!(true);
+        }
+    };
+}
+";
+    let found = problems_in(sample);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(
+        found.iter().any(|p| p.contains("assumption_only")),
+        "{found:#?}"
+    );
+    assert!(
+        found.iter().any(|p| p.contains("outside any test")),
+        "{found:#?}"
+    );
+}
+
 /// `(table, column)` of every `CREATE TABLE name (...)` in `migrations/*.sql`.
 fn migration_columns() -> Vec<(String, String)> {
     let Ok(dir) = fs::read_dir("migrations") else {

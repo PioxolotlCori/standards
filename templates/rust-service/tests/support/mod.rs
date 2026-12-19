@@ -190,27 +190,56 @@ fn skip_space(code: &[char], mut i: usize) -> usize {
     i
 }
 
-/// What an attribute says about a test: (marks a test, `ignore`, `should_panic`). `cfg_attr(.., x)` counts as `x`.
+/// Arguments of an attribute split at top-level commas only (literals are already blanked in `code`).
+fn top_level_args(inner: &str) -> Vec<String> {
+    let mut args = vec![String::new()];
+    let mut depth = 0_usize;
+    for c in inner.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                args.push(String::new());
+                continue;
+            }
+            _ => {}
+        }
+        if let Some(last) = args.last_mut() {
+            last.push(c);
+        }
+    }
+    args
+}
+
+/// Name of an attribute (`sqlx::test` of `sqlx::test(migrations = ..)`, `ignore` of `ignore = ".."`).
+fn attribute_name(flat: &str) -> String {
+    flat.split(['(', '=']).next().unwrap_or_default().to_owned()
+}
+
+/// What an attribute says about a test: (marks a test, `ignore`, `should_panic`). `cfg_attr(pred, ..)` counts its
+/// attributes conservatively: a conditional `test` is a test and a conditional `ignore` fails N6, but a conditional
+/// `should_panic` does not excuse a test from asserting (N7), because the condition may be false.
 fn attribute(content: &str) -> (bool, bool, bool) {
     let flat: String = content.chars().filter(|c| !c.is_whitespace()).collect();
-    let name = |s: &str| {
-        s.split('(')
-            .next()
-            .unwrap_or_default()
-            .split('=')
-            .next()
-            .unwrap_or_default()
-            .to_owned()
+    let (names, conditional) = if attribute_name(&flat) == "cfg_attr" {
+        let inner = flat
+            .strip_prefix("cfg_attr(")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .unwrap_or_default();
+        let names = top_level_args(inner)
+            .iter()
+            .skip(1)
+            .map(|a| attribute_name(a))
+            .collect();
+        (names, true)
+    } else {
+        (vec![attribute_name(&flat)], false)
     };
-    let mut parts = vec![flat.clone()];
-    if name(&flat) == "cfg_attr" {
-        let inner = flat.trim_start_matches("cfg_attr(").trim_end_matches(')');
-        parts = inner.split(',').skip(1).map(str::to_owned).collect();
-    }
-    let names: Vec<String> = parts.iter().map(|p| name(p)).collect();
-    let test = names.iter().any(|n| n == "test" || n.ends_with("::test"));
+    let test = names
+        .iter()
+        .any(|n: &String| n == "test" || n.ends_with("::test"));
     let ignore = names.iter().any(|n| n == "ignore");
-    let panics = names.iter().any(|n| n == "should_panic");
+    let panics = !conditional && names.iter().any(|n| n == "should_panic");
     (test, ignore, panics)
 }
 
@@ -244,6 +273,11 @@ pub(crate) fn tests(src: &Source) -> Vec<TestFn> {
         } else if is_word(c) {
             let word: String = code.iter().skip(i).take_while(|&&c| is_word(c)).collect();
             let after = i + word.chars().count();
+            if word == "macro_rules" && at(code, skip_space(code, after)) == '!' {
+                i = macro_body_end(code, after);
+                pending = None;
+                continue;
+            }
             if word == "fn" {
                 if let Some((start, true, ignored, should_panic)) = pending {
                     let test = test_fn(src, start, after, ignored, should_panic);
@@ -265,6 +299,14 @@ pub(crate) fn tests(src: &Source) -> Vec<TestFn> {
         }
     }
     found
+}
+
+/// End of a `macro_rules! name { .. }` (or `( .. );`, `[ .. ];`): tests in a macro template are not definitions.
+fn macro_body_end(code: &[char], after_word: usize) -> usize {
+    let open = (after_word..code.len())
+        .find(|&k| matches!(at(code, k), '{' | '(' | '['))
+        .unwrap_or(code.len());
+    closing(code, open) + 1
 }
 
 fn test_fn(
@@ -382,6 +424,7 @@ pub(crate) fn markers(src: &Source) -> Vec<(usize, Vec<String>)> {
 }
 
 /// True when the body (code only) calls an assertion macro (`assert!`, `assert_eq!`, `insta::assert_snapshot!`,
+/// `prop_assert!`,
 /// with `()`, `[]` or `{}`) or `.unwrap_err()` / `.expect_err(..)`.
 pub(crate) fn asserts(code: &[char], body: (usize, usize)) -> bool {
     let text: Vec<char> = code.iter().take(body.1).skip(body.0).copied().collect();
@@ -392,13 +435,27 @@ pub(crate) fn asserts(code: &[char], body: (usize, usize)) -> bool {
     })
 }
 
+/// `assert!`, `assert_eq!`, `assert_*!` and proptest's `prop_assert!`, `prop_assert_*!` (not `prop_assume!`).
 fn assertion_macro(text: &[char], i: usize) -> bool {
-    let word: String = text.iter().skip(i).take(6).collect();
-    if word != "assert" || (i > 0 && is_word(at(text, i - 1))) {
+    if i > 0 && is_word(at(text, i - 1)) {
         return false;
     }
-    let k = i + 6 + text.iter().skip(i + 6).take_while(|&&c| is_word(c)).count();
-    let tail: String = text.iter().skip(i + 6).take(k - i - 6).collect();
+    let starts = |w: &str| text.iter().skip(i).take(w.len()).copied().eq(w.chars());
+    let head = if starts("prop_assert") {
+        11
+    } else if starts("assert") {
+        6
+    } else {
+        return false;
+    };
+    let k = i
+        + head
+        + text
+            .iter()
+            .skip(i + head)
+            .take_while(|&&c| is_word(c))
+            .count();
+    let tail: String = text.iter().skip(i + head).take(k - i - head).collect();
     if !(tail.is_empty() || tail.starts_with('_')) || at(text, k) != '!' {
         return false;
     }
