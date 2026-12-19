@@ -337,6 +337,52 @@ macro_rules! generate {
     );
 }
 
+#[test]
+fn nested_conditional_attributes_are_expanded() {
+    // Defect: `cfg_attr(a, cfg_attr(b, ignore))` hides an ignored test from N6, or a nested `test` or
+    // `should_panic` is missed or excuses a test from asserting.
+    let sample = r"
+#[test]
+#[cfg_attr(unix, cfg_attr(not(windows), ignore))]
+fn nested_ignore() {
+    @SPEC SVC-001.1
+    assert!(true);
+}
+
+#[test]
+#[cfg_attr(unix, expect(dead_code), cfg_attr(not(windows), ignore))]
+fn nested_ignore_with_others() {
+    @SPEC SVC-001.1
+    assert!(true);
+}
+
+#[cfg_attr(unix, cfg_attr(all(), test))]
+fn nested_test() {
+    @SPEC SVC-001.1
+}
+
+#[test]
+#[cfg_attr(unix, cfg_attr(not(windows), should_panic))]
+fn nested_panic() {
+    @SPEC SVC-001.1
+    run();
+}
+";
+    let found = problems_in(sample);
+    assert_eq!(found.len(), 4, "{found:#?}");
+    for (name, rule) in [
+        ("nested_ignore", "N6"),
+        ("nested_ignore_with_others", "N6"),
+        ("nested_test", "N7"),
+        ("nested_panic", "N7"),
+    ] {
+        let hit = found
+            .iter()
+            .any(|p| p.contains(&format!(" {name} ")) && p.contains(rule));
+        assert!(hit, "{name}: {found:#?}");
+    }
+}
+
 /// `(table, column)` of every `CREATE TABLE name (...)` in `migrations/*.sql`.
 fn migration_columns() -> Vec<(String, String)> {
     let Ok(dir) = fs::read_dir("migrations") else {

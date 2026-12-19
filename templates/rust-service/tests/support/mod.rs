@@ -216,30 +216,37 @@ fn attribute_name(flat: &str) -> String {
     flat.split(['(', '=']).next().unwrap_or_default().to_owned()
 }
 
-/// What an attribute says about a test: (marks a test, `ignore`, `should_panic`). `cfg_attr(pred, ..)` counts its
-/// attributes conservatively: a conditional `test` is a test and a conditional `ignore` fails N6, but a conditional
+/// Attribute names an attribute applies, with `cfg_attr(pred, ..)` expanded recursively (at most 8 levels deep):
+/// (name, applied only under a condition).
+fn applied_names(flat: &str, conditional: bool, depth: usize, out: &mut Vec<(String, bool)>) {
+    let name = attribute_name(flat);
+    if name != "cfg_attr" || depth >= 8 {
+        out.push((name, conditional));
+        return;
+    }
+    let inner = flat
+        .strip_prefix("cfg_attr(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .unwrap_or_default();
+    for arg in top_level_args(inner).iter().skip(1) {
+        applied_names(arg, true, depth + 1, out);
+    }
+}
+
+/// What an attribute says about a test: (marks a test, `ignore`, `should_panic`). `cfg_attr` (also nested) counts
+/// conservatively: a conditional `test` is a test and a conditional `ignore` fails N6, but a conditional
 /// `should_panic` does not excuse a test from asserting (N7), because the condition may be false.
 fn attribute(content: &str) -> (bool, bool, bool) {
     let flat: String = content.chars().filter(|c| !c.is_whitespace()).collect();
-    let (names, conditional) = if attribute_name(&flat) == "cfg_attr" {
-        let inner = flat
-            .strip_prefix("cfg_attr(")
-            .and_then(|rest| rest.strip_suffix(')'))
-            .unwrap_or_default();
-        let names = top_level_args(inner)
-            .iter()
-            .skip(1)
-            .map(|a| attribute_name(a))
-            .collect();
-        (names, true)
-    } else {
-        (vec![attribute_name(&flat)], false)
-    };
+    let mut names = Vec::new();
+    applied_names(&flat, false, 0, &mut names);
     let test = names
         .iter()
-        .any(|n: &String| n == "test" || n.ends_with("::test"));
-    let ignore = names.iter().any(|n| n == "ignore");
-    let panics = !conditional && names.iter().any(|n| n == "should_panic");
+        .any(|(n, _)| n == "test" || n.ends_with("::test"));
+    let ignore = names.iter().any(|(n, _)| n == "ignore");
+    let panics = names
+        .iter()
+        .any(|(n, conditional)| !conditional && n == "should_panic");
     (test, ignore, panics)
 }
 
