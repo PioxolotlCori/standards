@@ -1,4 +1,4 @@
-//! Liveness: the service touches a heartbeat file while it works; `health` checks its age (spec SVC-1.1).
+//! Liveness: the service touches a heartbeat file while it works; `health` checks its age (spec SVC-001.1).
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};

@@ -3,8 +3,10 @@
 Standard nowej Cori: `PioxolotlCori/standards` (`docs/rust.md`, `docs/security.md`, rejestr odstępstw
 `docs/deviations.md`). Tutaj tylko to, czego nie sprawdza CI.
 
-- Każda zmiana zachowania zaczyna się od [docs/spec.md](docs/spec.md); test scenariusza ma znacznik `// spec: SVC-x.y`
-  i komentarz `// Defect: ...` (co by przeszło bez tego testu).
+- Każda zmiana zachowania zaczyna się od zmiany OpenSpec w `openspec/changes/<id>/` (proces maszynowni: `zmiana`,
+  `plan`, `buduj`, `zamknij`; klasy Z1-Z3 z ADR 0014 maszynowni); obowiązujące wymagania są w
+  [openspec/specs/](openspec/specs/zycie-procesu/spec.md). Test scenariusza ma znacznik `// spec: SVC-NNN.n`,
+  komentarz `// Defect: ...` (co by przeszło bez tego testu) i przynajmniej jedną asercję (pilnuje `tests/docs.rs`).
 - Najpierw gotowe: zanim napiszesz coś sam, szukasz utrzymywanej biblioteki z katalogu standardu.
 - Kod, komentarze i logi po angielsku; teksty dla ludzi poza kodem; dokumentacja po polsku.
 - `#[expect(lint, reason = "...")]` wolno, `#[allow]` i `unsafe` nie. Funkcja do 60 linii, plik do 400.

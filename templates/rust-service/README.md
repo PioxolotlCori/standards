@@ -5,7 +5,7 @@ Repo powstało z szablonu `templates/rust-service` w `PioxolotlCori/standards`.
 
 | | |
 |---|---|
-| Specyfikacja | [docs/spec.md](docs/spec.md) (scenariusze `SVC-x.y`, testy mają znacznik `spec: SVC-x.y`) |
+| Specyfikacja | [openspec/specs/](openspec/specs/zycie-procesu/spec.md) (OpenSpec: wymagania `SVC-NNN`, scenariusze `SVC-NNN.n`, testy mają znacznik `spec: SVC-NNN.n`); proces zmian: maszynownia (`PioxolotlCori/maszynownia`, `.masz/config.toml`) |
 | Wdrożenie | stack w `Pioxolotl/InfraAutomation` (do uzupełnienia) |
 | Obraz | `ghcr.io/pioxolotlcori/service-template:main` (distroless, bez roota) |
 | Manifest | [service.app.yaml](service.app.yaml) (część aplikacyjna, standard usług 2.3) |
@@ -26,14 +26,16 @@ Rust w WSL albo w kontenerze. Przed wypchnięciem te same kontrole co CI:
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked --all-features
+cargo nextest run --locked --all-features --profile ci   # JUnit: target/nextest/ci/junit.xml
+cargo test --locked --all-features --doc
+masz check --base --junit target/nextest/ci/junit.xml     # maszynownia (uvx --from git+https://github.com/PioxolotlCori/maszynownia@<sha> masz)
 cargo deny --locked check
 podman run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 dir . --redact --no-banner
 podman run --rm -v "$PWD:/w" -w /w docker.io/woodpeckerci/woodpecker-cli:v3.21.0 lint .woodpecker.yaml
 podman run --rm -v "$PWD:/app" -w /app docker.io/orhunp/git-cliff --output CHANGELOG.md   # lista zmian z commitów
 ```
 
-Potok CI: [.woodpecker.yaml](.woodpecker.yaml) (format, clippy, testy, `cargo-deny`, `gitleaks`, `trivy`; w PR obraz
+Potok CI: [.woodpecker.yaml](.woodpecker.yaml) (format, clippy, testy przez `cargo-nextest`, `masz check`, `cargo-deny`, `gitleaks`, `trivy`; w PR obraz
 budowany bez wypychania, na `main` obraz do GHCR, skan obrazu i SBOM).
 
 ## Znane odstępstwa

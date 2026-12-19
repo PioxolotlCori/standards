@@ -1,0 +1,11 @@
+# cargo-nextest: the CI profile writes the JUnit report that `masz check` (U4) reads.
+# The store stays in the workspace even when CARGO_TARGET_DIR points to a cache volume (checked with nextest 0.9.154),
+# so the report is always target/nextest/ci/junit.xml next to the sources, where the `masz` step reads it.
+[store]
+dir = "target/nextest"
+
+[profile.ci]
+fail-fast = false
+
+[profile.ci.junit]
+path = "junit.xml"   # -> target/nextest/ci/junit.xml

@@ -1,7 +1,7 @@
 // Renovate (own instance on the NAS, config in Pioxolotl/InfraAutomation renovate.json5). Standard: monthly updates,
 // the agent merges on green CI (docs/rust.md in PioxolotlCori/standards). Takes effect only when the Renovate token
-// can see this repository. Tool versions with a pinned sha256 (cargo-deny in .woodpecker.yaml, cargo-auditable in
-// Dockerfile) are updated by hand together with the digest.
+// can see this repository. Tool versions with a pinned sha256 (cargo-deny and cargo-nextest in .woodpecker.yaml,
+// cargo-auditable in Dockerfile) are updated by hand together with the digest.
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: ['config:recommended'],

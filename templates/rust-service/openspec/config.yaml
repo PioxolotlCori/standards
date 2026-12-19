@@ -1,0 +1,23 @@
+# openspec/config.yaml of a repo that uses maszynownia (copy of templates/openspec/config.yaml); OpenSpec reads it,
+# `masz` does not. Add a project description at the top of `context`.
+schema: spec-driven
+
+context: |
+  Usługa cori-service-template nowej Cori (Rust); proces maszynowni: PioxolotlCori/maszynownia.
+  Specyfikacje po polsku; słowa kluczowe MUST/SHALL i GIVEN/WHEN/THEN/AND po angielsku.
+  Kod, komunikaty i nazwy w kodzie po angielsku.
+  Każde wymaganie ma pod nagłówkiem linię `**ID**: <PREFIKS>-NNN`; prefiks to 3 wielkie litery, jeden na zdolność.
+  Scenariusz zaczyna nazwę od swojego ID: `#### Scenario: <PREFIKS>-NNN.n Nazwa`. Delta MODIFIED powtarza linię ID
+  i cały blok ze scenariuszami.
+  Powiązanie scenariusz -> test to znacznik `spec: <ID scenariusza>` w teście, nie nazwa testu w treści scenariusza.
+  Scenariusze nowej zmiany mogą nie mieć testów aż do etapu budowy.
+
+rules:
+  proposal:
+    - Podaj klasę zmiany Z1-Z3 z uzasadnieniem (wyzwalacze z ADR 0014 maszynowni); przy pliku bramki oceń, czy zaostrza, zmienia czy luzuje
+    - Podaj, co jest poza zakresem i dlaczego
+    - Pytanie bez odpowiedzi rozstrzygnij sama i zapisz w sekcji „Założenia” z powodem (D1); do tabeli „Pytania otwarte” (pytanie, rekomendacja, co blokuje) tylko pytania D3
+  specs:
+    - Przypadki brzegowe to osobne scenariusze
+  tasks:
+    - Każde zadanie podaje pliki, ID scenariuszy, które pokrywa, i polecenie, które sprawdza wynik

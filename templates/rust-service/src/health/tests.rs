@@ -5,7 +5,7 @@ use super::{beat, is_fresh};
 #[test]
 fn fresh_heartbeat_is_healthy_and_old_one_is_not() {
     // Defect: a hung service is reported healthy, or a working one gets restarted.
-    // spec: SVC-1.1
+    // spec: SVC-001.1
     let dir = std::env::temp_dir().join(format!("cori-health-unit-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("heartbeat");

@@ -1,0 +1,21 @@
+# .masz/config.toml - maszynownia settings of cori-service-template (maszynownia templates/config.toml with the Rust
+# pack from packs/rust/pack.toml). Unknown keys are an error (L0): a typo must not silently fall back to the defaults.
+
+[layout]
+# Extra docs/ paths allowed on top of the defaults (L1). The data map of a service with a database (tests/docs.rs).
+docs_allow = ["docs/baza.md"]
+
+# Extra words that mark a working file (L3), matched against the words of each path segment, e.g. "brudnopis*".
+scratch_words = []
+
+[trace]
+# Code paths (U5: a diff that touches them builds a change, which then needs spec and plan acceptance). Rust pack.
+code = ["**/src/**", "**/migrations/**", "**/Cargo.toml", "**/Cargo.lock"]
+# Test files searched for markers `spec: SVC-NNN.n` (U2-U4). Rust pack: module files `src/**/tests.rs` and `tests/`.
+tests = ["**/src/**/tests.rs", "**/src/**/tests/**", "**/tests/**"]
+# U4 needs the nextest JUnit report (.config/nextest.toml, profile ci): never "optional" in CI.
+junit = "required"
+
+[repo]
+# `masz check --base` without a value diffs against origin/<default_branch>.
+default_branch = "main"

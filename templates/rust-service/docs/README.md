@@ -4,7 +4,7 @@
 
 | Dokument | Po co |
 |---|---|
-| [spec.md](spec.md) | co usługa ma robić: wymagania i scenariusze `SVC-x.y`, do których odwołują się testy |
+| [../openspec/specs/](../openspec/specs/zycie-procesu/spec.md) | co usługa ma robić: wymagania `SVC-NNN` i scenariusze `SVC-NNN.n` (OpenSpec), do których odwołują się testy |
 | [arch.md](arch.md) | jak to działa: składniki, przepływ, granice |
 | [adr/](adr/README.md) | decyzje z odrzuconymi wariantami |
 | [howto/instalacja.md](howto/instalacja.md) | instalacja od zera, także u kogoś innego |

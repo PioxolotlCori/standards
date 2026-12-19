@@ -4,7 +4,7 @@
 
 Stan na: 2026-12-19. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
 kompilowalnym crate'em `cori-service-template`. CI tego repo zakłada z niego usługę skryptem i przepuszcza ją przez
-format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
+format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
 (`PioxolotlCori/discord`); sprawdzony na repo próbnym `PioxolotlCori/template-trial`.
 
 ## Co daje
@@ -16,11 +16,13 @@ format, clippy, testy i `cargo-deny`, więc szablon nie może się zepsuć nieza
 | `deny.toml` | podatności, licencje, źródła, zakaz OpenSSL | [security.md](security.md) |
 | `src/config.rs` | konfiguracja ze źródła nazwanych wartości (bez `set_var`, które w edycji 2024 jest `unsafe`) | [rust.md](rust.md), „`forbid(unsafe_code)`” |
 | `src/health.rs`, `src/main.rs` | logi JSON przez `tracing`, hak paniki, SIGTERM, podkomenda `health` i plik bicia serca | [rust.md](rust.md), „Błędy, logi, panika”, „Kontenery” |
-| `tests/docs.rs` | każdy scenariusz specyfikacji ma test albo dopisek „akceptacja ręczna”; `docs/baza.md` opisuje każdą kolumnę migracji | definicja „gotowe”, mapa danych RODO |
-| `tests/process.rs` | wzór testu od końca do końca: prawdziwa binarka uruchomiona jak w kontenerze, czekanie na wiersz logu zamiast `sleep` | [rust.md](rust.md), „Testy” |
+| `tests/docs.rs` | każdy scenariusz z `openspec/specs/` ma test (to samo sprawdza `masz check`: U2 test istnieje, U3 znacznik wskazuje scenariusz, U4 test przeszedł w raporcie JUnit; test w Ruście działa też bez `masz`); test ze znacznikiem `spec:` nie jest `#[ignore]` (N6) i ma asercję (N7 maszynowni); znaczniki tylko w testach; `docs/baza.md` opisuje każdą kolumnę migracji | definicja „gotowe”, mapa danych RODO |
+| `tests/process.rs` | wzór testu od końca do końca: prawdziwa binarka uruchomiona jak w kontenerze, czekanie na wiersz logu zamiast `sleep`, SIGTERM przez systemowe `kill` (bez `unsafe`) | [rust.md](rust.md), „Testy” |
+| `openspec/`, `.masz/config.toml` | specyfikacja w formacie OpenSpec (wymagania `SVC-NNN`, scenariusze `SVC-NNN.n`) i ustawienia maszynowni z pakietem `rust` | maszynownia, ADR 0004, 0005, 0014 |
+| `.config/nextest.toml` | profil `ci` z raportem JUnit (`target/nextest/ci/junit.xml`) dla `masz check` U4 | [rust.md](rust.md), „Testy” |
 | `Dockerfile` | `cargo auditable build` (crate'y Rusta widoczne w SBOM obrazu), distroless `nonroot`, `HEALTHCHECK` przez binarkę | [rust.md](rust.md), „Kontenery” |
-| `.woodpecker.yaml` | format, clippy ×2, testy, `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
-| `docs/` | `spec.md`, `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni) | definicja „gotowe”, punkt 5 |
+| `.woodpecker.yaml` | format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` przypięty do sha maszynowni (`MASZ_REF`), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
+| `docs/` | `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni; specyfikacja w `openspec/`) | definicja „gotowe”, punkt 5 |
 | `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa, aktualizacje | |
 
 ## Nowe repo krok po kroku
@@ -38,8 +40,12 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
    `POST /api/repos?forge_remote_id=<id repo z gh api>`, potem `PATCH /api/repos/<id>` z `{"timeout": 60}`
    (domyślne 30 min nie wystarcza na pełny potok z obrazem na `nas-vm`). Klikanie w panelu nie jest potrzebne.
 4. **Kod z szablonu:** `templates/new-service.sh <nazwa> <PREFIKS> <katalog>`, np. `new-service.sh kernel KRN ../kernel`.
-   Skrypt podmienia nazwę crate'a (`cori-<nazwa>`), obrazu, repo, prefiks scenariuszy i datę „Stan na”.
-5. **Uzupełnienie:** cel w `docs/spec.md`, `README.md`, `service.app.yaml`; scenariusze `SVC-1.x` z szablonu zostają.
+   Skrypt kopiuje cały szablon (także `openspec/`, `.masz/`, `.config/`) i podmienia nazwę crate'a (`cori-<nazwa>`),
+   obrazu, repo, prefiks wymagań i scenariuszy oraz datę „Stan”.
+5. **Uzupełnienie:** cel w `README.md` i `service.app.yaml`, opis projektu na początku `context` w
+   `openspec/config.yaml`; wymagania `SVC-001`-`SVC-003` (życie procesu) z szablonu zostają, własne zdolności usługi
+   powstają zmianami OpenSpec (proces maszynowni). Krok `masz` w potoku pobiera maszynownię z GitHuba; dopóki repo
+   maszynowni jest prywatne, ten krok nie przejdzie (decyzja: publiczne repo albo token tylko do odczytu).
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
 7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Docelowo jeden sekret
    organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo (odstępstwo O-17); wpisuje go człowiek.
@@ -65,7 +71,11 @@ bo wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze, a to
 każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, także gniazdo Dockera). Po zgodzie:
 `PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w `.woodpecker.yaml` kroków `check` i `build`
 wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
-`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`).
+`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Raport JUnit zostaje wtedy w
+`target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
+liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
+zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/tmp/target` i sprawdza `test -s target/nextest/ci/junit.xml`,
+więc podbicie nextest, które zmieni to zachowanie, obleje CI tutaj, a nie w potoku usługi.
 
 ## Czego szablon nie ma i jak to dołożyć
 
@@ -81,4 +91,4 @@ wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-t
 Zmiana szablonu idzie przez PR w tym repo; krok `template` w [.woodpecker.yaml](../.woodpecker.yaml) zakłada z niego
 usługę i sprawdza ją tak jak CI usługi (bez obrazu). Zmiana, która dotyka obrazu albo potoku, wymaga też przebiegu na
 repo próbnym `PioxolotlCori/template-trial` (wygenerować ponownie, PR, zielony potok). Wersje narzędzi z sumą
-kontrolną (`cargo-deny`, `cargo-auditable`) podnosi się ręcznie razem z sumą z wydania na GitHubie.
+kontrolną (`cargo-deny`, `cargo-nextest`, `cargo-auditable`) podnosi się ręcznie razem z sumą z wydania na GitHubie.
