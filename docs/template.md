@@ -99,13 +99,19 @@ bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/targe
 czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
 usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo
 O-18). Zaufane wolumeny to osobne ryzyko: potok PR-a może zamontować dowolną ścieżkę agenta (`nas-vm`, `pioxokomp`).
-Krok `check` musi też brać blokadę na wolumenie i odświeżać czasy plików źródłowych (wzór: `.woodpecker/ci.yaml` w
-`discord` i `kernel`): `exec 9>/cache/target/.ci-lock`, `flock -w 3000 9`, potem
-`find . -path ./.git -prune -o -path ./target -prune -o -type f -exec touch {} +`. Cargo ocenia świeżość crate'ów
+Każdy krok, który montuje wspólny wolumen (dziś `check`, w `standards` `template`), musi wziąć blokadę i odświeżyć
+źródła (wzór: `.woodpecker/ci.yaml` w `discord` i `kernel`): po wszystkim, co wolumenu nie potrzebuje (apt, `rustup`,
+pobranie narzędzi), `exec 9>>/cache/target/.ci-lock`, `flock -w 1800 9` (limit potoku to 60 min, a czekający krok
+trzyma slot agenta), potem `find . -path ./.git -prune -o -path ./target -prune -o -type f -exec touch {} +` i
+`cargo clean --locked -p <każdy członek workspace'u>` (lista z `cargo tree --workspace --depth 0 --prefix none
+--format '{p}'`, z `test -n` na pustą listę, bo `cargo clean` bez `-p` kasuje wszystko). Cargo ocenia świeżość crate'ów
 workspace'u po czasach modyfikacji plików, więc binarka testów zbudowana przez inny potok (inna gałąź) później niż klon
 tego potoku wyglądałaby na świeżą i zostałaby uruchomiona zamiast kodu tego potoku (jądro 20.12.2026: testy nowej
-grupy się nie wykonały, a CI było zielone). Blokada szereguje potoki na wspólnym wolumenie, a `touch` wymusza
-przebudowę crate'ów workspace'u (zależności z rejestru zostają w pamięci podręcznej). Raport JUnit zostaje wtedy w
+grupy się nie wykonały, a CI było zielone). Blokada szereguje potoki na wspólnym wolumenie, `touch` i `cargo clean -p`
+wymuszają przebudowę crate'ów workspace'u (także pozostałości ich skryptów budujących w `OUT_DIR`; zależności z rejestru
+zostają w pamięci podręcznej). Uwaga: przycinanie `rm -rf /cache/target/*` oszczędza plik blokady tylko dlatego, że `*`
+pomija pliki z kropką; zamiana na `rm -rf /cache/target` albo `find -delete` zniszczyłaby blokadę w trakcie działania
+innego potoku. Raport JUnit zostaje wtedy w
 `target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
 liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
 zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/cache/target` (wolumeny `cori-ci-standards-*`, zgoda
