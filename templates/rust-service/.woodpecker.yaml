@@ -142,7 +142,9 @@ steps:
 
   # Release binary for the image, compiled once in CI (not inside Kaniko). nas-vm has 2 vCPU in total, so steps run
   # one after another. Pull requests build it only when the image recipe changes; main always.
-  # Compilation cache (named Docker volumes, needs trusted volumes on the repo): docs/template.md in standards.
+  # No cache volumes here on purpose, also when `check` has them (docs/template.md in standards): the release image is
+  # built from zero, because PR pipelines write to the shared cache of `check` and an unmerged branch must not be able
+  # to plant sources or artifacts in a release.
   - name: build
     depends_on: [check]
     image: *rust_image

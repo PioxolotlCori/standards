@@ -88,9 +88,11 @@ w repo, które jeszcze na nie nie przeszło.
 podręczną w nazwanych wolumenach Dockera; potok `main` spadł z 28 do 9,4 min (18.12.2026). Szablon jej nie włącza,
 bo wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze, a to zmiana uprawnień: decyzja Piotrka dla
 każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, także gniazdo Dockera). Po zgodzie:
-`PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w `.woodpecker.yaml` kroków `check` i `build`
+`PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w `.woodpecker.yaml` kroku `check` (tylko tam)
 wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
-`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Raport JUnit zostaje wtedy w
+`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Krok `build`, z którego powstaje obraz wydania,
+zostaje bez wolumenów i bez `CARGO_TARGET_DIR` (kopiuje `target/release/...`), bo potoki PR-ów zapisują do wspólnej
+pamięci podręcznej i niescalona gałąź nie może podłożyć artefaktów do obrazu z `main` (odstępstwo O-18). Raport JUnit zostaje wtedy w
 `target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
 liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
 zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/cache/target` (wolumeny `cori-ci-standards-*`, zgoda
