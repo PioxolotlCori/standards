@@ -39,22 +39,40 @@ steps:
       # target/nextest/ci/ of the repo (nextest store in .config/nextest.toml), where the `masz` step reads it.
       CARGO_TARGET_DIR: /cache/target
     commands:
-      # Cap the cache: above 10 GB start from scratch (one cold build) instead of filling the agent's disk.
-      - if [ "$(du -sm /cache/target | cut -f1)" -gt 10240 ]; then rm -rf /cache/target/*; fi
       - sh templates/new-service.sh ci-check CIC /tmp/ci-check
       - cd /tmp/ci-check
       - rustup component add rustfmt clippy
-      - cargo fmt --check
-      - cargo clippy --locked --all-targets -- -D warnings
-      - cargo clippy --locked --all-targets --all-features -- -D warnings
       # same test commands as a service's CI: nextest (checks the pinned binary and .config/nextest.toml) and doc tests
       - curl -fsSL -o /tmp/nextest.tgz https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-musl.tar.gz
       - echo "20e8811cceb5e48aadaec635b5f8429933d358ab701891f2eebb31a8e1c080a1  /tmp/nextest.tgz" | sha256sum -c -
       - tar -xzf /tmp/nextest.tgz -C /usr/local/cargo/bin cargo-nextest
-      - cargo nextest run --locked --all-features --profile ci
-      - test -s target/nextest/ci/junit.xml   # in the repo, not under CARGO_TARGET_DIR
-      - cargo test --locked --all-features --doc
       - curl -fsSL -o /tmp/deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
       - echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  /tmp/deny.tgz" | sha256sum -c -
       - tar -xzf /tmp/deny.tgz -C /usr/local/cargo/bin --strip-components=1 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny
+      # --- From here on the step uses the shared cache volumes (`/cache/target`, the registry). What is above and the
+      # downloads of the tools need neither, so they run before the lock and do not make other pipelines wait.
+      # One pipeline at a time on the volume (several pipelines run on one agent): the lock is held until the step ends
+      # (a killed step releases it). Without it a pipeline could overwrite the test binaries of another between the
+      # build and the run. Every step that mounts these volumes must take this lock (docs/template.md in standards). The
+      # wait is capped at 30 min: the pipeline limit is 60 min and a waiting step holds an agent slot. `>>`: opening the
+      # lock file must not truncate it. The file starts with a dot, so the `rm -rf /cache/target/*` below keeps it.
+      - mkdir -p /cache/target && exec 9>>/cache/target/.ci-lock
+      - flock -w 1800 9
+      # Cargo judges the freshness of the workspace crates by the modification times of their sources. A binary built
+      # by another pipeline (another branch) after this clone was made looks fresh and would be run instead of this
+      # code (seen in the kernel repo on 20.12.2026: the new tests did not run). Touch every source file and remove the
+      # artifacts of the workspace crates (also what their build scripts left in OUT_DIR); the dependencies stay cached.
+      - find . -path ./.git -prune -o -path ./target -prune -o -type f -exec touch {} +
+      - |
+        pkgs="$(cargo tree --locked --workspace --depth 0 --prefix none --format '{p}' | awk 'NF { printf " -p %s", $1 }')"
+        test -n "$pkgs"
+        cargo clean --locked $pkgs
+      # Cap the cache: above 10 GB start from scratch (one cold build) instead of filling the agent's disk.
+      - if [ "$(du -sm /cache/target | cut -f1)" -gt 10240 ]; then rm -rf /cache/target/*; fi
+      - cargo fmt --check
+      - cargo clippy --locked --all-targets -- -D warnings
+      - cargo clippy --locked --all-targets --all-features -- -D warnings
+      - cargo nextest run --locked --all-features --profile ci
+      - test -s target/nextest/ci/junit.xml   # in the repo, not under CARGO_TARGET_DIR
+      - cargo test --locked --all-features --doc
       - cargo deny --locked check
