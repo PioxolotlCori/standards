@@ -39,10 +39,20 @@ steps:
       # target/nextest/ci/ of the repo (nextest store in .config/nextest.toml), where the `masz` step reads it.
       CARGO_TARGET_DIR: /cache/target
     commands:
+      # One pipeline at a time on the shared cache volume (several pipelines run on one agent). The lock is held until
+      # the step ends (a killed step releases it). Without it a pipeline could overwrite the test binaries of another
+      # between the build and the run; with it, the touch below is safe.
+      - mkdir -p /cache/target && exec 9>/cache/target/.ci-lock
+      - flock -w 3000 9
       # Cap the cache: above 10 GB start from scratch (one cold build) instead of filling the agent's disk.
       - if [ "$(du -sm /cache/target | cut -f1)" -gt 10240 ]; then rm -rf /cache/target/*; fi
       - sh templates/new-service.sh ci-check CIC /tmp/ci-check
       - cd /tmp/ci-check
+      # Cargo judges the freshness of the workspace crates by the modification times of their sources. The generator
+      # keeps the times of the template files, so a binary built by another pipeline (another branch) after this clone
+      # was made would look fresh and run instead of this code (seen in the kernel repo on 20.12.2026: new tests did not
+      # run). Touching the files after the lock makes the crates rebuild; the dependencies stay cached.
+      - find . -path ./target -prune -o -type f -exec touch {} +
       - rustup component add rustfmt clippy
       - cargo fmt --check
       - cargo clippy --locked --all-targets -- -D warnings
