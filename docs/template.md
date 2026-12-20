@@ -93,8 +93,19 @@ wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-t
 `CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Raport JUnit zostaje wtedy w
 `target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
 liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
-zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/tmp/target` i sprawdza `test -s target/nextest/ci/junit.xml`,
-więc podbicie nextest, które zmieni to zachowanie, obleje CI tutaj, a nie w potoku usługi.
+zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/cache/target` (wolumeny `cori-ci-standards-*`, zgoda
+Piotrka 20.12.2026) i sprawdza `test -s target/nextest/ci/junit.xml`, więc podbicie nextest, które zmieni to zachowanie,
+obleje CI tutaj, a nie w potoku usługi.
+
+Kroki z `uv`/`uvx` usługi (np. `masz`, `wersje`) na tych samych zasadach dostają wolumen `cori-ci-<repo>-uv:/cache/uv` i
+zmienne `UV_CACHE_DIR=/cache/uv/cache`, `UV_PYTHON_INSTALL_DIR=/cache/uv/python`, `UV_LINK_MODE=copy` (wzór:
+`PioxolotlCori/maszynownia`). Bez tego każdy potok pobiera od nowa paczki, repo z gita i Pythona; poza domem, przez
+tunel, potok maszynowni trwał przez to ok. dwóch minut zamiast ok. pół minuty. `uv` sam blokuje pamięć podręczną,
+więc równoległe kroki mogą jej używać naraz. Ryzyko, które zostaje: potoki PR-ów i `main` piszą do tych samych
+wolumenów, więc krok z PR-a może zostawić w nich coś, co potem przeczyta `main` (`uv sync --frozen` sprawdza skróty
+z `uv.lock`, ale `uvx --from git+…` i katalog `target` już nie). Akceptowalne, póki PR-y robią tylko konta
+`PioxolotlCori` i `Pioxolotl`, a PR-y z forków czekają na zatwierdzenie w Woodpeckerze; po zmianie któregoś z tych
+warunków wolumeny trzeba rozdzielić na PR i `main`.
 
 ## Czego szablon nie ma i jak to dołożyć
 

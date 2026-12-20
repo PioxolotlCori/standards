@@ -29,11 +29,18 @@ steps:
   - name: template
     depends_on: []
     image: docker.io/library/rust:1.100.1-trixie@sha256:a3425cc9e3be1e8aca3742fa9d3e149779c8c53f444da067f6747d5d0d6af882
+    # Compilation cache as in a service (docs/template.md): named volumes on the agent, repo has trusted volumes
+    # (Piotrek's decision 2026-12-20). The generated service always lands in /tmp/ci-check, so builds reuse the cache.
+    volumes:
+      - cori-ci-standards-registry:/usr/local/cargo/registry
+      - cori-ci-standards-target:/cache/target
     environment:
       # Build outside the repo on purpose, as a service with a cache volume does: the JUnit report must still land in
       # target/nextest/ci/ of the repo (nextest store in .config/nextest.toml), where the `masz` step reads it.
-      CARGO_TARGET_DIR: /tmp/target
+      CARGO_TARGET_DIR: /cache/target
     commands:
+      # Cap the cache: above 10 GB start from scratch (one cold build) instead of filling the agent's disk.
+      - if [ "$(du -sm /cache/target | cut -f1)" -gt 10240 ]; then rm -rf /cache/target/*; fi
       - sh templates/new-service.sh ci-check CIC /tmp/ci-check
       - cd /tmp/ci-check
       - rustup component add rustfmt clippy
