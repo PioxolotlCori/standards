@@ -140,9 +140,10 @@ steps:
     commands:
       - trivy fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed .
 
-  # Release binary for the image, compiled once in CI (not inside Kaniko). nas-vm has 2 vCPU in total, so steps run
+  # Release binary for the image, compiled once in CI (not inside Kaniko). nas-vm has 3 vCPU in total, so steps run
   # one after another. Pull requests build it only when the image recipe changes; main always.
-  # Compilation cache (named Docker volumes, needs trusted volumes on the repo): docs/template.md in standards.
+  # No cache volumes here. A repo that adds cache volumes to `check` must also move `build`, `image` and the scan to a
+  # separate workflow `.woodpecker/release.yaml` (own clean clone, `depends_on: [ci]`): see docs/template.md in standards.
   - name: build
     depends_on: [check]
     image: *rust_image

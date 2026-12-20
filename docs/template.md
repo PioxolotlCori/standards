@@ -84,13 +84,22 @@ w repo, które jeszcze na nie nie przeszło.
 
 ## Pamięć podręczna kompilacji
 
-`nas-vm` ma w sumie 2 vCPU (limit 2 CPU i 3 GiB na krok), więc zysk daje tylko mniej kompilacji. Bot ma pamięć
-podręczną w nazwanych wolumenach Dockera; potok `main` spadł z 28 do 9,4 min (18.12.2026). Szablon jej nie włącza,
+`nas-vm` ma 3 vCPU (limit 2 CPU i 3 GiB na krok), a potoki z etykietą `pool: cori` idą zwykle na `pioxokomp`, więc zysk
+daje tylko mniej kompilacji. Bot ma pamięć podręczną w nazwanych wolumenach Dockera dla kontroli; potok `main` spadł
+z 28 do 9,4 min (18.12.2026, jeszcze z pamięcią także w budowie wydania; nowy czas do zmierzenia po rozdzieleniu). Szablon jej nie włącza,
 bo wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze, a to zmiana uprawnień: decyzja Piotrka dla
 każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, także gniazdo Dockera). Po zgodzie:
-`PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w `.woodpecker.yaml` kroków `check` i `build`
-wolumeny `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
-`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Raport JUnit zostaje wtedy w
+`PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w kroku `check` (tylko tam) wolumeny
+`cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
+`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Potoki PR-ów (także gałęzie tego samego repo, np.
+Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do tych wolumenów, więc repo z wolumenami **musi
+rozdzielić potok na dwa workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`) i
+`release.yaml` (tylko `push` na `main` i `manual`, `depends_on: [ci]`, kroki `build`, `image`, `image-scan-and-sbom`,
+bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`). Każdy workflow ma własny,
+czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
+usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo
+O-18). Zaufane wolumeny to osobne ryzyko: potok PR-a może zamontować dowolną ścieżkę agenta (`nas-vm`, `pioxokomp`).
+Raport JUnit zostaje wtedy w
 `target/nextest/ci/junit.xml` obszaru roboczego, bo magazyn nextest (`[store] dir` w `.config/nextest.toml`) jest
 liczony od katalogu repo, nie od `CARGO_TARGET_DIR` (sprawdzone na nextest 0.9.154), więc krok `masz` go widzi bez
 zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/cache/target` (wolumeny `cori-ci-standards-*`, zgoda
