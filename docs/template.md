@@ -63,6 +63,39 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
    Sprawdzenie: w `gh api repos/PioxolotlCori/<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
    (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi sekretem; to oczekiwane).
 
+## Kolejność tagów obrazu wydania
+
+Krok `image` wypycha do GHCR tylko tag `sha-<commit>`. Krok `digest` (regctl, Apache-2.0, przypięty obraz z digestem)
+odczytuje raz jego digest do pliku `image.digest`. Skan trivy sprawdza obraz po digeście (`repo@digest`), a dopiero krok
+`tag-main` kopiuje ten sam digest do tagu `main` i sprawdza, że `main` wskazuje ten digest. Po digeście, nie po tagu,
+żeby nadpisanie tagu `sha-` między skanem a kopią nie dało tagowi `main` obrazu, którego nie przeskanowano. Powód
+całości: deployer w InfraAutomation czyta z rejestru digest tagu `main` i wdraża go sam, więc czerwony skan nie może
+zostawić tam nowego obrazu.
+
+Tag `main` nie cofa się i nie przeskakuje na starszy commit: po skanie krok `main-revision` czyta z obrazu pod `main`
+etykietę `org.opencontainers.image.revision`, a krok `main-order` (obraz z gitem, na pełnym klonie, bez poświadczeń)
+pozwala przestawić `main` tylko wtedy, gdy ten commit jest przodkiem commitu potoku (albo nim samym) albo `main` jeszcze
+nie istnieje. W przeciwnym razie `tag-main` wypisuje, że nowszy commit jest już wydany, i kończy się kodem 0 bez
+kopiowania. Powód: ponowienie starego potoku albo wolniejszy potok starszego commitu zastąpiłby nowsze wydanie
+(`git ls-remote` głowy `main` nie wchodzi w grę, bo krok nie ma dostępu do prywatnego repozytorium). Cofnięcie wydania to
+commit odwracający zmianę, nie ponowienie starego potoku. Sekret `ghcr_token` jest w pięciu krokach: `image`, `digest`,
+`image-scan-and-sbom`, `main-revision` i `tag-main`; kroki regctl logują się do pliku konfiguracji istniejącego tylko
+na czas kroku (`umask 077`, `trap ... EXIT`). Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego
+repozytorium).
+
+Krok `main-order` jest czerwony (do przejrzenia przez człowieka), gdy etykieta obrazu pod `main` nie jest pełnym SHA
+albo gdy git nie umie porównać commitów (kod 128): wolniejszy potok starszego commitu, którego klon nie zna nowszego
+commitu, kończy się więc czerwono. To bezpieczne, bo `main` zostaje bez zmian. `main-revision` jest czerwony przy każdym
+błędzie rejestru (sieć, logowanie, 5xx), nigdy nie jest odczytywany jako „brak `main`”. Krok `digest` sprawdza, że obraz
+ma etykietę `revision` równą commitowi potoku. Tuż przed kopiowaniem `tag-main` czyta `main` jeszcze raz: jeśli
+etykieta zmieniła się od kroku `main-order`, nie przestawia tagu i kończy się czerwono (kod 1, „main changed during this
+release; re-run this pipeline”). Ryzyko rezydualne: kilka milisekund między tym
+odczytem a kopią, bo rejestr nie ma operacji „przestaw, jeśli wciąż wskazuje X”.
+
+Czerwony `tag-main` przy zielonym skanie = ponów potok (jeśli wygrał nowszy commit, ponowienie i tak skończy się zielono
+bez zmiany, bo `main-order` uzna, że `main` nie jest przodkiem: `git merge-base` da kod 1); deployer nie zobaczy nowego obrazu, dopóki `main` się nie
+przesunie. Ponowienie starego potoku na `main` nie cofa już `main` (krok `main-order` to blokuje).
+
 ## Wersje zasad i wydania
 
 Repo usługi zapisuje w `.masz/wersje.toml` wersje (tagi wydań) `standards` i maszynowni, wobec których je ostatnio
@@ -94,8 +127,8 @@ każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, tak
 `CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Potoki PR-ów (także gałęzie tego samego repo, np.
 Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do tych wolumenów, więc repo z wolumenami **musi
 rozdzielić potok na dwa workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`) i
-`release.yaml` (tylko `push` na `main` i `manual`, `depends_on: [ci]`, kroki `build`, `image`, `image-scan-and-sbom`,
-bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`). Każdy workflow ma własny,
+`release.yaml` (tylko `push` i `manual` na `main`, `depends_on: [ci]`, kroki `build`, `image`, `digest`,
+`image-scan-and-sbom`, `main-revision`, `main-order`, `tag-main`, bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`). Każdy workflow ma własny,
 czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
 usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo
 O-18). Zaufane wolumeny to osobne ryzyko: potok PR-a może zamontować dowolną ścieżkę agenta (`nas-vm`, `pioxokomp`).
