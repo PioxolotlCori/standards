@@ -63,6 +63,14 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
    Sprawdzenie: w `gh api repos/PioxolotlCori/<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
    (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi sekretem; to oczekiwane).
 
+## Kolejność tagów obrazu wydania
+
+Krok `image` wypycha do GHCR tylko tag `sha-<commit>`; skan trivy sprawdza ten tag, a dopiero krok `tag-main` (regctl,
+Apache-2.0, przypięty obraz z digestem) dokłada tag `main` do tego samego digestu i sprawdza, że oba tagi wskazują ten
+sam digest. Powód: deployer w InfraAutomation czyta z rejestru digest tagu `main` i wdraża go sam, więc czerwony skan
+nie może zostawić tam nowego obrazu. Sekret `ghcr_token` jest tylko w krokach `image`, `image-scan-and-sbom` i
+`tag-main`. Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego repozytorium).
+
 ## Wersje zasad i wydania
 
 Repo usługi zapisuje w `.masz/wersje.toml` wersje (tagi wydań) `standards` i maszynowni, wobec których je ostatnio
@@ -94,7 +102,7 @@ każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, tak
 `CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Potoki PR-ów (także gałęzie tego samego repo, np.
 Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do tych wolumenów, więc repo z wolumenami **musi
 rozdzielić potok na dwa workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`) i
-`release.yaml` (tylko `push` na `main` i `manual`, `depends_on: [ci]`, kroki `build`, `image`, `image-scan-and-sbom`,
+`release.yaml` (tylko `push` na `main` i `manual`, `depends_on: [ci]`, kroki `build`, `image`, `image-scan-and-sbom`, `tag-main`,
 bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`). Każdy workflow ma własny,
 czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
 usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo
