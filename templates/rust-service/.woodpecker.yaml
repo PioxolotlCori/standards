@@ -57,17 +57,25 @@ steps:
       - |
         set -eu
         git config --global --add safe.directory "$PWD"
-        masz_ref="$(sed -n "/^\[maszynownia\]/,/^\[/s/^[[:space:]]*tag[[:space:]]*=[[:space:]]*[\"']\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)[\"'].*$/\1/p" .masz/wersje.toml)"
-        [ -n "$masz_ref" ] || { echo "no [maszynownia] tag vX.Y.Z in .masz/wersje.toml"; exit 1; }
-        if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
-          # a PR always has a base; without it the diff rules (U5, U7, U9) would see nothing, so the step fails
-          base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD)"
+        rev="$(cat main.revision)"
+        if [ "$rev" = none ]; then
+          echo "no image under main yet: tag main is moved"; : > tag.ok
+          exit 0
+        fi
+        if ! printf '%s' "$rev" | grep -Eq '^[0-9a-f]{40}$'; then
+          echo "ERROR: the image under main has no usable revision label ('$rev'); a person has to look at it, tag main is not moved"
+          exit 1
+        fi
+        rc=0
+        git merge-base --is-ancestor "$rev" "$CI_COMMIT_SHA" || rc=$?
+        if [ "$rc" = 0 ]; then
+          echo "main is from $rev, an ancestor of this commit: tag main is moved"; : > tag.ok
+        elif [ "$rc" = 1 ]; then
+          echo "main is from $rev, which is not an ancestor of $CI_COMMIT_SHA (a newer commit was released, or this is a re-run of an old pipeline): tag main is NOT moved"
         else
-          base="${CI_PREV_COMMIT_SHA:-}"
-          # push: first commit, manual run or unknown commit -> the tree against itself (layout and spec rules run)
-          if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base="$(git rev-parse HEAD)"
-          fi
+          echo "ERROR: git cannot compare $rev with $CI_COMMIT_SHA (exit $rc, e.g. the commit is not in this clone); a person has to look at it, tag main is not moved"
+          exit 1
+        fi
         fi
         uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$masz_ref" masz check --base "$base" --junit target/nextest/ci/junit.xml
 
@@ -209,6 +217,7 @@ steps:
         from_secret: ghcr_token
     commands:
       - |
+        set -e
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
         trap 'rm -f "$REGCTL_CONFIG"' EXIT
@@ -237,7 +246,7 @@ steps:
         branch: main
 
   # Which commit is the image now under the tag `main` from (its label org.opencontainers.image.revision)? Read right
-  # before the check below, so a release that finished while this one was scanning is seen. Empty = no `main` yet.
+  # before the check below, so a release that finished while this one was scanning is seen. `none` = no tag `main` yet.
   - name: main-revision
     depends_on: [image-scan-and-sbom]
     image: *regctl_image
@@ -246,12 +255,19 @@ steps:
         from_secret: ghcr_token
     commands:
       - |
+        set -e
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
         trap 'rm -f "$REGCTL_CONFIG"' EXIT
         test -n "$GHCR_TOKEN"
         printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
-        regctl image config ghcr.io/pioxolotlcori/service-template:main --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' > main.revision 2>/dev/null || : > main.revision
+        # Any error (network, login, 5xx) fails the step: it must never read as "there is no main yet".
+        tags="$(regctl tag ls ghcr.io/pioxolotlcori/service-template)"
+        if printf '%s\n' "$tags" | grep -qx main; then
+          regctl image config ghcr.io/pioxolotlcori/service-template:main --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' > main.revision
+        else
+          echo none > main.revision
+        fi
         echo "main now: $(cat main.revision)"
     when:
       - event: [push, manual]
@@ -266,6 +282,7 @@ steps:
     image: *rust_image
     commands:
       - |
+        set -e
         git config --global --add safe.directory "$PWD"
         rev="$(cat main.revision)"
         if [ -z "$rev" ]; then
@@ -291,6 +308,7 @@ steps:
         from_secret: ghcr_token
     commands:
       - |
+        set -e
         if [ ! -e tag.ok ]; then echo "a newer commit is already released on main: tag main is not moved"; exit 0; fi
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
