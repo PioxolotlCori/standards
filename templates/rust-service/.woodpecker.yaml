@@ -200,6 +200,7 @@ steps:
 
   # The digest of the image just pushed, read once: the scan and the tag `main` both use this digest, not the movable tag
   # `sha-...`, so overwriting that tag between the scan and the copy cannot give `main` an image that was not scanned.
+  # The registry login of the regctl steps goes to a file that exists only for the step (umask 077, removed on exit).
   - name: digest
     depends_on: [image]
     image: *regctl_image
@@ -207,9 +208,14 @@ steps:
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
-      - regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} > image.digest
-      - test -s image.digest && cat image.digest
+      - |
+        umask 077
+        export REGCTL_CONFIG=/tmp/regctl-config.json
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT
+        test -n "$GHCR_TOKEN"
+        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} > image.digest
+        test -s image.digest && cat image.digest
     when:
       - event: [push, manual]
         branch: main
@@ -230,20 +236,70 @@ steps:
       - event: [push, manual]
         branch: main
 
-  # The tag `main` appears only here, after the scan of the same digest is green: the deployer reads the digest of this
-  # tag from the registry (InfraAutomation tools/deployer/images.py), so a red scan must leave `main` untouched.
-  # The registry secret is only in the steps `image`, `digest`, `image-scan-and-sbom` and this one; the copy within one
-  # repository moves no layers.
-  - name: tag-main
+  # Which commit is the image now under the tag `main` from (its label org.opencontainers.image.revision)? Read right
+  # before the check below, so a release that finished while this one was scanning is seen. Empty = no `main` yet.
+  - name: main-revision
     depends_on: [image-scan-and-sbom]
     image: *regctl_image
     environment:
       GHCR_TOKEN:
         from_secret: ghcr_token
     commands:
-      - printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
-      - d="$(cat image.digest)"; regctl image copy "ghcr.io/pioxolotlcori/service-template@$d" ghcr.io/pioxolotlcori/service-template:main
-      - d="$(cat image.digest)"; test "$(regctl image digest ghcr.io/pioxolotlcori/service-template:main)" = "$d"
+      - |
+        umask 077
+        export REGCTL_CONFIG=/tmp/regctl-config.json
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT
+        test -n "$GHCR_TOKEN"
+        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        regctl image config ghcr.io/pioxolotlcori/service-template:main --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' > main.revision 2>/dev/null || : > main.revision
+        echo "main now: $(cat main.revision)"
+    when:
+      - event: [push, manual]
+        branch: main
+
+  # Never move `main` backwards or sideways: a re-run of an old pipeline, or a slower pipeline of an older commit, must not
+  # replace a newer release. `main` may move only if its current image comes from an ancestor of this commit (or of this
+  # commit itself). Done on the full clone, without credentials: a step has no git access to a private repository, so a
+  # `git ls-remote` of the head of `main` is not possible. A rollback of a release is a revert commit, not a re-run.
+  - name: main-order
+    depends_on: [main-revision]
+    image: *rust_image
+    commands:
+      - |
+        git config --global --add safe.directory "$PWD"
+        rev="$(cat main.revision)"
+        if [ -z "$rev" ]; then
+          echo "no image under main yet: tag main is moved"; : > tag.ok
+        elif git merge-base --is-ancestor "$rev" "$CI_COMMIT_SHA"; then
+          echo "main is from $rev, an ancestor of this commit: tag main is moved"; : > tag.ok
+        else
+          echo "main is from $rev, which is not an ancestor of $CI_COMMIT_SHA (a newer commit was released, or this is a re-run of an old pipeline): tag main is NOT moved"
+        fi
+    when:
+      - event: [push, manual]
+        branch: main
+
+  # The tag `main` appears only here, after the scan of the same digest is green: the deployer reads the digest of this
+  # tag from the registry (InfraAutomation tools/deployer/images.py), so a red scan must leave `main` untouched.
+  # The registry secret is only in the steps `image`, `digest`, `image-scan-and-sbom`, `main-revision` and this one; the
+  # copy within one repository moves no layers.
+  - name: tag-main
+    depends_on: [main-order]
+    image: *regctl_image
+    environment:
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - |
+        if [ ! -e tag.ok ]; then echo "a newer commit is already released on main: tag main is not moved"; exit 0; fi
+        umask 077
+        export REGCTL_CONFIG=/tmp/regctl-config.json
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT
+        test -n "$GHCR_TOKEN"
+        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        d="$(cat image.digest)"
+        regctl image copy "ghcr.io/pioxolotlcori/service-template@$d" ghcr.io/pioxolotlcori/service-template:main
+        test "$(regctl image digest ghcr.io/pioxolotlcori/service-template:main)" = "$d"
     when:
       - event: [push, manual]
         branch: main
