@@ -310,7 +310,8 @@ steps:
   # tag from the registry (InfraAutomation tools/deployer/images.py), so a red scan must leave `main` untouched.
   # The registry secret is only in the steps `image`, `digest`, `image-scan-and-sbom`, `main-revision` and this one; the
   # copy within one repository moves no layers. Just before the copy `main` is read once more: if it moved since
-  # `main-order`, this release does not move it (a few milliseconds between that read and the copy remain).
+  # `main-order`, this release does not move it and the step is red (a few milliseconds between that read and the copy
+  # remain). Red = re-run the pipeline: if a newer commit won, the re-run is green without a change (`main-order`).
   - name: tag-main
     depends_on: [main-order]
     image: *regctl_image
@@ -333,7 +334,7 @@ steps:
           now=none
         fi
         if [ "$now" != "$(cat main.revision)" ]; then
-          echo "main changed since the order check (was $(cat main.revision), now $now): tag main is not moved"; exit 0
+          echo "ERROR: main changed during this release (was $(cat main.revision), now $now); re-run this pipeline to release this commit"; exit 1
         fi
         d="$(cat image.digest)"
         regctl image copy "ghcr.io/pioxolotlcori/service-template@$d" ghcr.io/pioxolotlcori/service-template:main

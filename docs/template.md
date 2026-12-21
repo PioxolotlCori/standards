@@ -88,10 +88,12 @@ albo gdy git nie umie porównać commitów (kod 128): wolniejszy potok starszego
 commitu, kończy się więc czerwono. To bezpieczne, bo `main` zostaje bez zmian. `main-revision` jest czerwony przy każdym
 błędzie rejestru (sieć, logowanie, 5xx), nigdy nie jest odczytywany jako „brak `main`”. Krok `digest` sprawdza, że obraz
 ma etykietę `revision` równą commitowi potoku. Tuż przed kopiowaniem `tag-main` czyta `main` jeszcze raz: jeśli
-etykieta zmieniła się od kroku `main-order`, nie przestawia tagu (kod 0). Ryzyko rezydualne: kilka milisekund między tym
+etykieta zmieniła się od kroku `main-order`, nie przestawia tagu i kończy się czerwono (kod 1, „main changed during this
+release; re-run this pipeline”). Ryzyko rezydualne: kilka milisekund między tym
 odczytem a kopią, bo rejestr nie ma operacji „przestaw, jeśli wciąż wskazuje X”.
 
-Czerwony `tag-main` przy zielonym skanie = ponów potok; deployer nie zobaczy nowego obrazu, dopóki `main` się nie
+Czerwony `tag-main` przy zielonym skanie = ponów potok (jeśli wygrał nowszy commit, ponowienie i tak skończy się zielono
+bez zmiany, bo `main-order` uzna, że `main` nie jest przodkiem: `git merge-base` da kod 1); deployer nie zobaczy nowego obrazu, dopóki `main` się nie
 przesunie. Ponowienie starego potoku na `main` nie cofa już `main` (krok `main-order` to blokuje).
 
 ## Wersje zasad i wydania
