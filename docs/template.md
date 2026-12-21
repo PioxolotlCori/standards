@@ -83,6 +83,14 @@ commit odwracający zmianę, nie ponowienie starego potoku. Sekret `ghcr_token` 
 na czas kroku (`umask 077`, `trap ... EXIT`). Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego
 repozytorium).
 
+Krok `main-order` jest czerwony (do przejrzenia przez człowieka), gdy etykieta obrazu pod `main` nie jest pełnym SHA
+albo gdy git nie umie porównać commitów (kod 128): wolniejszy potok starszego commitu, którego klon nie zna nowszego
+commitu, kończy się więc czerwono. To bezpieczne, bo `main` zostaje bez zmian. `main-revision` jest czerwony przy każdym
+błędzie rejestru (sieć, logowanie, 5xx), nigdy nie jest odczytywany jako „brak `main`”. Krok `digest` sprawdza, że obraz
+ma etykietę `revision` równą commitowi potoku. Tuż przed kopiowaniem `tag-main` czyta `main` jeszcze raz: jeśli
+etykieta zmieniła się od kroku `main-order`, nie przestawia tagu (kod 0). Ryzyko rezydualne: kilka milisekund między tym
+odczytem a kopią, bo rejestr nie ma operacji „przestaw, jeśli wciąż wskazuje X”.
+
 Czerwony `tag-main` przy zielonym skanie = ponów potok; deployer nie zobaczy nowego obrazu, dopóki `main` się nie
 przesunie. Ponowienie starego potoku na `main` nie cofa już `main` (krok `main-order` to blokuje).
 
@@ -117,7 +125,7 @@ każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, tak
 `CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Potoki PR-ów (także gałęzie tego samego repo, np.
 Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do tych wolumenów, więc repo z wolumenami **musi
 rozdzielić potok na dwa workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`) i
-`release.yaml` (tylko `push` na `main` i `manual`, `depends_on: [ci]`, kroki `build`, `image`, `digest`,
+`release.yaml` (tylko `push` i `manual` na `main`, `depends_on: [ci]`, kroki `build`, `image`, `digest`,
 `image-scan-and-sbom`, `main-revision`, `main-order`, `tag-main`, bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`). Każdy workflow ma własny,
 czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
 usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo

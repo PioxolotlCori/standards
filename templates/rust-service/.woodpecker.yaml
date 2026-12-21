@@ -57,25 +57,17 @@ steps:
       - |
         set -eu
         git config --global --add safe.directory "$PWD"
-        rev="$(cat main.revision)"
-        if [ "$rev" = none ]; then
-          echo "no image under main yet: tag main is moved"; : > tag.ok
-          exit 0
-        fi
-        if ! printf '%s' "$rev" | grep -Eq '^[0-9a-f]{40}$'; then
-          echo "ERROR: the image under main has no usable revision label ('$rev'); a person has to look at it, tag main is not moved"
-          exit 1
-        fi
-        rc=0
-        git merge-base --is-ancestor "$rev" "$CI_COMMIT_SHA" || rc=$?
-        if [ "$rc" = 0 ]; then
-          echo "main is from $rev, an ancestor of this commit: tag main is moved"; : > tag.ok
-        elif [ "$rc" = 1 ]; then
-          echo "main is from $rev, which is not an ancestor of $CI_COMMIT_SHA (a newer commit was released, or this is a re-run of an old pipeline): tag main is NOT moved"
+        masz_ref="$(sed -n "/^\[maszynownia\]/,/^\[/s/^[[:space:]]*tag[[:space:]]*=[[:space:]]*[\"']\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)[\"'].*$/\1/p" .masz/wersje.toml)"
+        [ -n "$masz_ref" ] || { echo "no [maszynownia] tag vX.Y.Z in .masz/wersje.toml"; exit 1; }
+        if [ "$CI_PIPELINE_EVENT" = pull_request ]; then
+          # a PR always has a base; without it the diff rules (U5, U7, U9) would see nothing, so the step fails
+          base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD)"
         else
-          echo "ERROR: git cannot compare $rev with $CI_COMMIT_SHA (exit $rc, e.g. the commit is not in this clone); a person has to look at it, tag main is not moved"
-          exit 1
-        fi
+          base="${CI_PREV_COMMIT_SHA:-}"
+          # push: first commit, manual run or unknown commit -> the tree against itself (layout and spec rules run)
+          if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD)"
+          fi
         fi
         uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$masz_ref" masz check --base "$base" --junit target/nextest/ci/junit.xml
 
@@ -191,7 +183,7 @@ steps:
     settings:
       registry: ghcr.io
       repo: pioxolotlcori/service-template
-      # Only the immutable tag of this commit: the tag `main` (what a deployer follows) is added after the scan, in `tag-main`.
+      # Only the tag `sha-<commit>` of this commit (movable, so later steps use its digest): the tag `main` (what a deployer follows) is added after the scan, in `tag-main`.
       tags:
         - sha-${CI_COMMIT_SHA:0:12}
       dockerfile: Dockerfile
@@ -208,7 +200,8 @@ steps:
 
   # The digest of the image just pushed, read once: the scan and the tag `main` both use this digest, not the movable tag
   # `sha-...`, so overwriting that tag between the scan and the copy cannot give `main` an image that was not scanned.
-  # The registry login of the regctl steps goes to a file that exists only for the step (umask 077, removed on exit).
+  # The image must carry this commit as its revision label. The registry login of the regctl steps goes to a file that
+  # exists only for the step (umask 077, removed on exit).
   - name: digest
     depends_on: [image]
     image: *regctl_image
@@ -220,11 +213,14 @@ steps:
         set -e
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
-        trap 'rm -f "$REGCTL_CONFIG"' EXIT
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
         test -n "$GHCR_TOKEN"
         printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
         regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} > image.digest
-        test -s image.digest && cat image.digest
+        grep -Eq '^sha256:[0-9a-f]{64}$' image.digest
+        cat image.digest
+        rev="$(regctl image config "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+        if [ "$rev" != "$CI_COMMIT_SHA" ]; then echo "ERROR: the image has revision label '$rev', not $CI_COMMIT_SHA"; exit 1; fi
     when:
       - event: [push, manual]
         branch: main
@@ -237,8 +233,8 @@ steps:
       TRIVY_PASSWORD:
         from_secret: ghcr_token
     commands:
-      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ghcr.io/pioxolotlcori/service-template@$(cat image.digest)
-      - trivy image --format cyclonedx --output sbom.cdx.json ghcr.io/pioxolotlcori/service-template@$(cat image.digest)
+      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
+      - trivy image --format cyclonedx --output sbom.cdx.json "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
       - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
       - echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
     when:
@@ -258,7 +254,7 @@ steps:
         set -e
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
-        trap 'rm -f "$REGCTL_CONFIG"' EXIT
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
         test -n "$GHCR_TOKEN"
         printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
         # Any error (network, login, 5xx) fails the step: it must never read as "there is no main yet".
@@ -277,20 +273,34 @@ steps:
   # replace a newer release. `main` may move only if its current image comes from an ancestor of this commit (or of this
   # commit itself). Done on the full clone, without credentials: a step has no git access to a private repository, so a
   # `git ls-remote` of the head of `main` is not possible. A rollback of a release is a revert commit, not a re-run.
+  # Red (a person has to look): no usable revision label on `main`, or git cannot compare (e.g. this clone does not know
+  # the newer commit: a slow pipeline of an older commit ends here, which is safe).
   - name: main-order
     depends_on: [main-revision]
     image: *rust_image
     commands:
       - |
         set -e
+        rm -f tag.ok
         git config --global --add safe.directory "$PWD"
         rev="$(cat main.revision)"
-        if [ -z "$rev" ]; then
+        if [ "$rev" = none ]; then
           echo "no image under main yet: tag main is moved"; : > tag.ok
-        elif git merge-base --is-ancestor "$rev" "$CI_COMMIT_SHA"; then
+          exit 0
+        fi
+        if ! printf '%s' "$rev" | grep -Eq '^[0-9a-f]{40}$'; then
+          echo "ERROR: the image under main has no usable revision label ('$rev'); a person has to look at it, tag main is not moved"
+          exit 1
+        fi
+        rc=0
+        git merge-base --is-ancestor "$rev" "$CI_COMMIT_SHA" || rc=$?
+        if [ "$rc" = 0 ]; then
           echo "main is from $rev, an ancestor of this commit: tag main is moved"; : > tag.ok
-        else
+        elif [ "$rc" = 1 ]; then
           echo "main is from $rev, which is not an ancestor of $CI_COMMIT_SHA (a newer commit was released, or this is a re-run of an old pipeline): tag main is NOT moved"
+        else
+          echo "ERROR: git cannot compare $rev with $CI_COMMIT_SHA (exit $rc, e.g. the commit is not in this clone); a person has to look at it, tag main is not moved"
+          exit 1
         fi
     when:
       - event: [push, manual]
@@ -299,7 +309,8 @@ steps:
   # The tag `main` appears only here, after the scan of the same digest is green: the deployer reads the digest of this
   # tag from the registry (InfraAutomation tools/deployer/images.py), so a red scan must leave `main` untouched.
   # The registry secret is only in the steps `image`, `digest`, `image-scan-and-sbom`, `main-revision` and this one; the
-  # copy within one repository moves no layers.
+  # copy within one repository moves no layers. Just before the copy `main` is read once more: if it moved since
+  # `main-order`, this release does not move it (a few milliseconds between that read and the copy remain).
   - name: tag-main
     depends_on: [main-order]
     image: *regctl_image
@@ -312,9 +323,18 @@ steps:
         if [ ! -e tag.ok ]; then echo "a newer commit is already released on main: tag main is not moved"; exit 0; fi
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
-        trap 'rm -f "$REGCTL_CONFIG"' EXIT
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
         test -n "$GHCR_TOKEN"
         printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        tags="$(regctl tag ls ghcr.io/pioxolotlcori/service-template)"
+        if printf '%s\n' "$tags" | grep -qx main; then
+          now="$(regctl image config ghcr.io/pioxolotlcori/service-template:main --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+        else
+          now=none
+        fi
+        if [ "$now" != "$(cat main.revision)" ]; then
+          echo "main changed since the order check (was $(cat main.revision), now $now): tag main is not moved"; exit 0
+        fi
         d="$(cat image.digest)"
         regctl image copy "ghcr.io/pioxolotlcori/service-template@$d" ghcr.io/pioxolotlcori/service-template:main
         test "$(regctl image digest ghcr.io/pioxolotlcori/service-template:main)" = "$d"
