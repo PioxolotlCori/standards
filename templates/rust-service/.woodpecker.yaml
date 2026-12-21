@@ -198,24 +198,42 @@ steps:
       - event: [push, manual]
         branch: main
 
-  - name: image-scan-and-sbom
+  # The digest of the image just pushed, read once: the scan and the tag `main` both use this digest, not the movable tag
+  # `sha-...`, so overwriting that tag between the scan and the copy cannot give `main` an image that was not scanned.
+  - name: digest
     depends_on: [image]
+    image: *regctl_image
+    environment:
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+      - regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} > image.digest
+      - test -s image.digest && cat image.digest
+    when:
+      - event: [push, manual]
+        branch: main
+
+  - name: image-scan-and-sbom
+    depends_on: [digest]
     image: *trivy_image
     environment:
       TRIVY_USERNAME: PioxolotlCori
       TRIVY_PASSWORD:
         from_secret: ghcr_token
     commands:
-      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
-      - trivy image --format cyclonedx --output sbom.cdx.json ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12}
+      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed ghcr.io/pioxolotlcori/service-template@$(cat image.digest)
+      - trivy image --format cyclonedx --output sbom.cdx.json ghcr.io/pioxolotlcori/service-template@$(cat image.digest)
       - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
       - echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
     when:
       - event: [push, manual]
         branch: main
 
-  # The tag `main` appears only here, after the scan of the same digest is green: a deployer reads the digest of this tag
-  # from the registry, so a red scan must leave `main` untouched. The secret is only in this step and in the scan.
+  # The tag `main` appears only here, after the scan of the same digest is green: the deployer reads the digest of this
+  # tag from the registry (InfraAutomation tools/deployer/images.py), so a red scan must leave `main` untouched.
+  # The registry secret is only in the steps `image`, `digest`, `image-scan-and-sbom` and this one; the copy within one
+  # repository moves no layers.
   - name: tag-main
     depends_on: [image-scan-and-sbom]
     image: *regctl_image
@@ -224,8 +242,8 @@ steps:
         from_secret: ghcr_token
     commands:
       - printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
-      - regctl image copy ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} ghcr.io/pioxolotlcori/service-template:main
-      - test "$(regctl image digest ghcr.io/pioxolotlcori/service-template:main)" = "$(regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12})"
+      - d="$(cat image.digest)"; regctl image copy "ghcr.io/pioxolotlcori/service-template@$d" ghcr.io/pioxolotlcori/service-template:main
+      - d="$(cat image.digest)"; test "$(regctl image digest ghcr.io/pioxolotlcori/service-template:main)" = "$d"
     when:
       - event: [push, manual]
         branch: main

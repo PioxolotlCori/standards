@@ -65,11 +65,16 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
 
 ## Kolejność tagów obrazu wydania
 
-Krok `image` wypycha do GHCR tylko tag `sha-<commit>`; skan trivy sprawdza ten tag, a dopiero krok `tag-main` (regctl,
-Apache-2.0, przypięty obraz z digestem) dokłada tag `main` do tego samego digestu i sprawdza, że oba tagi wskazują ten
-sam digest. Powód: deployer w InfraAutomation czyta z rejestru digest tagu `main` i wdraża go sam, więc czerwony skan
-nie może zostawić tam nowego obrazu. Sekret `ghcr_token` jest tylko w krokach `image`, `image-scan-and-sbom` i
-`tag-main`. Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego repozytorium).
+Krok `image` wypycha do GHCR tylko tag `sha-<commit>`. Krok `digest` (regctl, Apache-2.0, przypięty obraz z digestem)
+odczytuje raz jego digest do pliku `image.digest`. Skan trivy sprawdza obraz po digeście (`repo@digest`), a dopiero krok
+`tag-main` kopiuje ten sam digest do tagu `main` i sprawdza, że `main` wskazuje ten digest. Po digeście, nie po tagu,
+żeby nadpisanie tagu `sha-` między skanem a kopią nie dało tagowi `main` obrazu, którego nie przeskanowano. Powód
+całości: deployer w InfraAutomation czyta z rejestru digest tagu `main` i wdraża go sam, więc czerwony skan nie może
+zostawić tam nowego obrazu. Sekret `ghcr_token` jest w czterech krokach: `image`, `digest`, `image-scan-and-sbom`
+i `tag-main`. Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego repozytorium).
+
+Czerwony `tag-main` przy zielonym skanie = ponów potok; deployer nie zobaczy nowego obrazu, dopóki `main` się nie
+przesunie. Ponowienie starego potoku na `main` cofa `main` na starszy obraz (znane, osobne zadanie).
 
 ## Wersje zasad i wydania
 
