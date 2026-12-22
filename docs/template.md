@@ -22,6 +22,7 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 | `.config/nextest.toml` | profil `ci` z raportem JUnit (`target/nextest/ci/junit.xml`) dla `masz check` U4 | [rust.md](rust.md), „Testy” |
 | `Dockerfile` | `cargo auditable build` (crate'y Rusta widoczne w SBOM obrazu), distroless `nonroot`, `HEALTHCHECK` przez binarkę | [rust.md](rust.md), „Kontenery” |
 | `.woodpecker.yaml` | format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` z wersji maszynowni przypiętej w `.masz/wersje.toml`, krok `wersje` (znacznik „dirty”), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
+| `assets/cori.css` | wzorcowy arkusz stylów stron usług (jasny i ciemny motyw, składniki); kopiowany bez zmian, gdy usługa ma strony | [ui.md](ui.md) |
 | `docs/` | `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni; specyfikacja w `openspec/`) | definicja „gotowe”, punkt 5 |
 | `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa, aktualizacje | |
 
