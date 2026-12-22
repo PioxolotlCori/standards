@@ -202,7 +202,7 @@ details.more > summary { cursor: pointer; font-weight: 600; min-height: 44px; di
   content: "";
   position: absolute;
   left: calc(-1 * var(--space-5) - 9px);
-  top: .3rem;
+  top: .85rem;
   width: 15px;
   height: 15px;
   border-radius: 50%;
@@ -278,9 +278,25 @@ fieldset { border: 0; padding: 0; margin: 0; }
   .topbar-inner { padding-left: var(--space-3); padding-right: var(--space-3); }
   th, td { padding: var(--space-2) var(--space-3); }
   h1 { font-size: 1.35rem; }
+  .brand { flex: 1; }
+  .nav { order: 3; flex: 1 1 100%; }
+  .nav a { flex: 1; justify-content: center; }
   .btn, button { flex: 1 1 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Facts: label and value pairs */
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Labels next to a control in a row (compact forms) */
+.row label { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.row label select, .row label input { margin-top: 0; width: auto; }
+details.more > summary::before { content: "\25B8"; color: var(--muted); margin-right: var(--space-2); transition: transform .15s; }
+details.more[open] > summary::before { transform: rotate(90deg); }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary { list-style: none; }
