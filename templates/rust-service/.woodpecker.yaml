@@ -140,7 +140,8 @@ steps:
     depends_on: []
     image: *trivy_image
     commands:
-      - trivy fs --scanners vuln --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed .
+      # target/ changes under the scan while `check` compiles (a vanished file fails it); Cargo.lock is scanned.
+      - trivy fs --scanners vuln --skip-dirs target --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed .
 
   # Release binary for the image, compiled once in CI (not inside Kaniko). nas-vm has 3 vCPU in total, so steps run
   # one after another. Pull requests build it only when the image recipe changes; main always.
