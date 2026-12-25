@@ -4,6 +4,7 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-25
 
+- Dokumentacja: `docs/ui.md` zyskał sekcje „HTML w Rust” (to, co robią `cori-tasks` i `cori-scheduler`), „JavaScript” (kiedy i jak, dla Atlasa) i „Testy ekranów”; `docs/deviations.md` ma odstępstwo O-20 (brak testów Playwrighta w `e2e/`).
 - Szablon: `service.app.yaml` ma `kind: service` zamiast `kind: app`. `app` nie jest rodzajem w schemacie manifestu
   (`schemas/service.app.schema.json` w `Pioxolotl/InfraAutomation` dopuszcza `infra`, `service`, `site`, `tool`);
   manifest z `app` nie przechodzi walidacji. Usługi założone wcześniej z szablonu (`cori-tasks`, `cori-chores` i inne)
