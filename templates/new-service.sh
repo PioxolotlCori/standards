@@ -1,20 +1,21 @@
 #!/bin/sh
 # Creates a new service repository from templates/rust-service.
-# Usage: templates/new-service.sh <repo-name> <SPEC-PREFIX> <target-dir>
-#   repo-name    GitHub repository in PioxolotlCori, lowercase with dashes (e.g. `kernel`); crate becomes cori-<repo-name>
+# Usage: templates/new-service.sh <name> <SPEC-PREFIX> <target-dir>
+#   name         service name, lowercase with dashes (e.g. `scheduler`); repository in PioxolotlCori, image and crate
+#                are cori-<name> (a leading `cori-` in <name> is not doubled)
 #   SPEC-PREFIX  uppercase prefix of requirement ids in openspec/specs/ (e.g. `KRN` gives KRN-001, scenario KRN-001.1)
 #   target-dir   new directory, must not exist
 set -eu
 
 if [ $# -ne 3 ]; then
-    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
 fi
-name=$1
+name=${1#cori-}
 prefix=$2
 target=$3
 
-echo "$name" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || { echo "repo-name must be lowercase letters, digits and dashes" >&2; exit 2; }
+echo "$name" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || { echo "name must be lowercase letters, digits and dashes" >&2; exit 2; }
 echo "$prefix" | grep -Eq '^[A-Z]{3}$' || { echo "SPEC-PREFIX must be 3 uppercase letters (maszynownia: one prefix per capability)" >&2; exit 2; }
 [ ! -e "$target" ] || { echo "$target already exists" >&2; exit 2; }
 
@@ -23,14 +24,14 @@ snake=$(echo "$name" | tr '-' '_')
 mkdir -p "$target"
 (cd "$template" && tar --exclude=./target -cf - .) | (cd "$target" && tar -xf -)
 
-# Order matters: the crate name contains the repo name.
+# Order matters: the full crate name first, then the bare `service-template` (repository and image name).
 find "$target" -type f ! -path '*/target/*' -exec sed -i \
     -e "s/cori-service-template/cori-$name/g" \
     -e "s/cori_service_template/cori_$snake/g" \
-    -e "s/service-template/$name/g" \
+    -e "s/service-template/cori-$name/g" \
     -e "s/SVC-/$prefix-/g" \
     {} +
 today=$(date +%Y-%m-%d)
 sed -i "s/RRRR-MM-DD/$today/" "$target/openspec/specs/zycie-procesu/spec.md" "$target/docs/howto/instalacja.md"
 
-echo "Created $target (crate cori-$name, requirements $prefix-NNN, scenarios $prefix-NNN.n). Next steps: docs/template.md in PioxolotlCori/standards."
+echo "Created $target (repository, image and crate cori-$name, requirements $prefix-NNN, scenarios $prefix-NNN.n). Next steps: docs/template.md in PioxolotlCori/standards."

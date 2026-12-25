@@ -28,11 +28,12 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 
 ## Nowe repo krok po kroku
 
-Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy sekretach.
+Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy sekretach i przy dostępie do paczki
+w GHCR (punkt 8, ustawienia w przeglądarce). Repo, obraz i crate mają tę samą nazwę `cori-<nazwa>`.
 
-1. **Repo na GitHubie:** `gh repo create PioxolotlCori/<nazwa> --private --description "..."`.
+1. **Repo na GitHubie:** `gh repo create PioxolotlCori/cori-<nazwa> --private --description "..."`.
    Od razu dostęp dla Piotrka z prawem zapisu (zaproszenie, decyzja Piotrka z 19.12.2026, bez pytania):
-   `gh api -X PUT repos/PioxolotlCori/<nazwa>/collaborators/Pioxolotl -f permission=push`.
+   `gh api -X PUT repos/PioxolotlCori/cori-<nazwa>/collaborators/Pioxolotl -f permission=push`.
 2. **Pierwszy commit na `main`** bez kodu (sam README), zanim Woodpecker zobaczy repo, żeby pierwszy potok był od razu
    potokiem PR. W klonie ustaw pomocnika haseł `gh` lokalnie (git globalnie używa konta `Pioxolotl`):
    `git config credential.https://github.com.helper ""` i
@@ -40,9 +41,10 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
 3. **Włączenie w Woodpeckerze przez API** (token konta `PioxolotlCori` w `~/.config/cori/woodpecker-token`):
    `POST /api/repos?forge_remote_id=<id repo z gh api>`, potem `PATCH /api/repos/<id>` z `{"timeout": 60}`
    (domyślne 30 min nie wystarcza na pełny potok z obrazem na `nas-vm`). Klikanie w panelu nie jest potrzebne.
-4. **Kod z szablonu:** `templates/new-service.sh <nazwa> <PREFIKS> <katalog>`, np. `new-service.sh kernel KRN ../kernel`.
-   Skrypt kopiuje cały szablon (także `openspec/`, `.masz/`, `.config/`) i podmienia nazwę crate'a (`cori-<nazwa>`),
-   obrazu, repo, prefiks wymagań i scenariuszy oraz datę „Stan”.
+4. **Kod z szablonu:** `templates/new-service.sh <nazwa> <PREFIKS> <katalog>`, np.
+   `new-service.sh scheduler HRM ../cori-scheduler` (przedrostek `cori-` w `<nazwa>` się nie podwaja).
+   Skrypt kopiuje cały szablon (także `openspec/`, `.masz/`, `.config/`) i podmienia nazwę crate'a, obrazu i repo
+   (wszędzie `cori-<nazwa>`), prefiks wymagań i scenariuszy oraz datę „Stan”.
 5. **Uzupełnienie:** cel w `README.md` i `service.app.yaml`, opis projektu na początku `context` w
    `openspec/config.yaml`; wymagania `SVC-001`-`SVC-003` (życie procesu) z szablonu zostają, własne zdolności usługi
    powstają zmianami OpenSpec (proces maszynowni). Krok `masz` w potoku pobiera maszynownię z GitHuba; dopóki repo
@@ -50,18 +52,32 @@ Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy 
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
 7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Jeden sekret
    organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo, ustawiany z sops przez jednostkę `woodpecker-secrets` w InfraAutomation (O-17 zamknięte); nowe repo nic nie robi.
-8. **Webhook `status` do deployera**, gdy usługa ma wpis `images` w `deployer.yaml` InfraAutomation (wdrożenie obrazu):
+8. **Dostęp do paczki w GHCR**, po pierwszym obrazie na `main` i przed scaleniem stacka w InfraAutomation. Paczka
+   wypchnięta z Woodpeckera nie zawsze podpina się pod repo, a bez dostępu deployer (czyta rejestr tokenem konta
+   `PioxolotlHermes`) dostaje `HTTP 403` i usługa nie wstaje. Klika się to w przeglądarce, na koncie właściciela paczki
+   (`PioxolotlCori`; REST API tego nie umie):
+
+   - strona paczki `https://github.com/users/PioxolotlCori/packages/container/package/cori-<nazwa>`: „Connect
+     repository” i wybór repo `cori-<nazwa>` (przycisku nie ma, gdy paczka jest już podpięta);
+   - ustawienia paczki `https://github.com/users/PioxolotlCori/packages/container/cori-<nazwa>/settings`, sekcja
+     „Manage access”: zaznaczone „Inherit access from source repository” (samo podpięcie repo nie wystarcza);
+   - w tej samej sekcji `PioxolotlHermes` ma rolę **Read** (jeśli go nie ma na liście: „Invite teams or people”).
+
+   Sprawdzenie podpięcia: `gh api users/PioxolotlCori/packages/container/cori-<nazwa> --jq .repository.full_name`
+   wypisuje `PioxolotlCori/cori-<nazwa>`. Roli `PioxolotlHermes` to nie sprawdza: potwierdza ją dopiero wdrożenie bez 403
+   (opis pułapki i ponowienie sygnału: `docs/pulapki.md` w InfraAutomation).
+9. **Webhook `status` do deployera**, gdy usługa ma wpis `images` w `deployer.yaml` InfraAutomation (wdrożenie obrazu):
    zielone CI na `main` wdraża od razu, bez czekania na polling deployera (do godziny). Deployer nie sprawdza podpisu
    `status` i nie czyta treści (to tylko sygnał „sprawdź rejestr”), ale sekret musi być ustawiony, bo bez nagłówka
    podpisu Traefik zwraca 404; sekret jest losowy i nigdzie nie zapisany:
 
    ```sh
-   gh api -X POST repos/PioxolotlCori/<nazwa>/hooks -f name=web -F active=true -f 'events[]=status' \
+   gh api -X POST repos/PioxolotlCori/cori-<nazwa>/hooks -f name=web -F active=true -f 'events[]=status' \
      -f config[url]=https://deploy.maszlanka.pl/hooks/github -f config[content_type]=json \
      -f "config[secret]=$(python -c 'import secrets; print(secrets.token_hex(32))')"
    ```
 
-   Sprawdzenie: w `gh api repos/PioxolotlCori/<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
+   Sprawdzenie: w `gh api repos/PioxolotlCori/cori-<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
    (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi sekretem; to oczekiwane).
 
 ## Kolejność tagów obrazu wydania
