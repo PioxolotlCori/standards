@@ -2,7 +2,7 @@
 
 [← Dokumentacja](README.md)
 
-Stan na: 2026-12-19. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
+Stan na: 2026-12-25. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
 kompilowalnym crate'em `cori-service-template`. CI tego repo zakłada z niego usługę skryptem i przepuszcza ją przez
 format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
 (`PioxolotlCori/discord`); sprawdzony na repo próbnym `PioxolotlCori/template-trial`.
@@ -24,7 +24,7 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 | `.woodpecker.yaml` | format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` z wersji maszynowni przypiętej w `.masz/wersje.toml`, krok `wersje` (znacznik „dirty”), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
 | `assets/cori.css` | wzorcowy arkusz stylów stron usług (jasny i ciemny motyw, składniki); kopiowany bez zmian, gdy usługa ma strony | [ui.md](ui.md) |
 | `docs/` | `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni; specyfikacja w `openspec/`) | definicja „gotowe”, punkt 5 |
-| `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa, aktualizacje | |
+| `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa (rodzaj `kind: service`; dozwolone: `infra`, `service`, `site`, `tool` ze `schemas/service.app.schema.json` w InfraAutomation), aktualizacje | |
 
 ## Nowe repo krok po kroku
 
@@ -45,7 +45,7 @@ w GHCR (punkt 8, ustawienia w przeglądarce). Repo, obraz i crate mają tę sam�
    `new-service.sh scheduler HRM ../cori-scheduler` (przedrostek `cori-` w `<nazwa>` się nie podwaja).
    Skrypt kopiuje cały szablon (także `openspec/`, `.masz/`, `.config/`) i podmienia nazwę crate'a, obrazu i repo
    (wszędzie `cori-<nazwa>`), prefiks wymagań i scenariuszy oraz datę „Stan”.
-5. **Uzupełnienie:** cel w `README.md` i `service.app.yaml`, opis projektu na początku `context` w
+5. **Uzupełnienie:** cel w `README.md` i `service.app.yaml` (`kind` zostaje `service`), opis projektu na początku `context` w
    `openspec/config.yaml`; wymagania `SVC-001`-`SVC-003` (życie procesu) z szablonu zostają, własne zdolności usługi
    powstają zmianami OpenSpec (proces maszynowni). Krok `masz` w potoku pobiera maszynownię z GitHuba; dopóki repo
    maszynowni jest prywatne, ten krok nie przejdzie (decyzja: publiczne repo albo token tylko do odczytu).

@@ -1,9 +1,10 @@
 # Application part of the service manifest (standard 2.3, docs/services-standard.md in Pioxolotl/InfraAutomation):
 # only fields that change together with this repo's code. Deployment facts live in Pioxolotl/InfraAutomation
 # hosts/<host>/services/cori-service-template/service.deploy.yaml. Join key: `name`. Atlas joins both parts.
+# `kind`: one of infra, service, site, tool (schemas/service.app.schema.json in Pioxolotl/InfraAutomation); a Cori service is `service`.
 schema: 2
 name: cori-service-template
-kind: app
+kind: service
 lifecycle: experimental
 owner: piotrek
 purpose: Jedno zdanie po polsku - czym jest usługa i komu służy.

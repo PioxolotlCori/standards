@@ -1,0 +1,14 @@
+# Lista zmian
+
+Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i dokumentacji standardu, od najnowszych.
+
+## 2026-12-25
+
+- Szablon: `service.app.yaml` ma `kind: service` zamiast `kind: app`. `app` nie jest rodzajem w schemacie manifestu
+  (`schemas/service.app.schema.json` w `Pioxolotl/InfraAutomation` dopuszcza `infra`, `service`, `site`, `tool`);
+  manifest z `app` nie przechodzi walidacji. Usługi założone wcześniej z szablonu (`cori-tasks`, `cori-chores` i inne)
+  mają jeszcze `kind: app` i trzeba im to poprawić osobną zmianą.
+- Dokumentacja: `docs/template.md` podaje dozwolone rodzaje w manifeście.
+- Sprawdzenie szablonu z działającymi usługami (`cori-tasks`, `cori-chores`, `cori-scheduler`, `cori-alerts`,
+  `cori-lens`): maszynownia `v0.2.2` (najnowsze wydanie) i standard `v0.1.1` w `.masz/wersje.toml` zgadzają się
+  z usługami; `.woodpecker.yaml` różni się od `cori-tasks` i `cori-chores` tylko serwerem Postgres do testów.
