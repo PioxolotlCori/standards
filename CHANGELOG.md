@@ -2,6 +2,11 @@
 
 Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i dokumentacji standardu, od najnowszych.
 
+## 2026-12-26
+
+- Dokumentacja: `docs/deviations.md` ma odstępstwo O-21 (kolejka zleceń dla węzłów w Postgresie i długie odpytywanie
+  zamiast NATS); wyzwalacz O-02 nie wskazuje już węzłów.
+
 ## 2026-12-25
 
 - Dokumentacja: `docs/ui.md` zyskał sekcje „HTML w Rust” (to, co robią `cori-tasks` i `cori-scheduler`), „JavaScript” (kiedy i jak, dla Atlasa) i „Testy ekranów”; `docs/deviations.md` ma odstępstwo O-20 (brak testów Playwrighta w `e2e/`).
