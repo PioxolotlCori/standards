@@ -28,8 +28,8 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 
 ## Nowe repo krok po kroku
 
-Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy sekretach i przy dostępie do paczki
-w GHCR (punkt 8, ustawienia w przeglądarce). Repo, obraz i crate mają tę samą nazwę `cori-<nazwa>`.
+Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy sekretach.
+Repo, obraz i crate mają tę samą nazwę `cori-<nazwa>`.
 
 1. **Repo na GitHubie:** `gh repo create PioxolotlCori/cori-<nazwa> --private --description "..."`.
    Od razu dostęp dla Piotrka z prawem zapisu (zaproszenie, decyzja Piotrka z 19.12.2026, bez pytania):
@@ -52,20 +52,15 @@ w GHCR (punkt 8, ustawienia w przeglądarce). Repo, obraz i crate mają tę sam�
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
 7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Jeden sekret
    organizacji `PioxolotlCori` w Woodpeckerze dla wszystkich repo, ustawiany z sops przez jednostkę `woodpecker-secrets` w InfraAutomation (O-17 zamknięte); nowe repo nic nie robi.
-8. **Dostęp do paczki w GHCR**, po pierwszym obrazie na `main` i przed scaleniem stacka w InfraAutomation. Paczka
-   wypchnięta z Woodpeckera nie zawsze podpina się pod repo, a bez dostępu deployer (czyta rejestr tokenem konta
-   `PioxolotlHermes`) dostaje `HTTP 403` i usługa nie wstaje. Klika się to w przeglądarce, na koncie właściciela paczki
-   (`PioxolotlCori`; REST API tego nie umie):
+8. **Dostęp do paczki w GHCR: nic nie trzeba robić.** Deployer czyta obrazy `ghcr.io/pioxolotlcori/*` kluczem ich
+   właściciela (sekrety `GHCR_USER_PIOXOLOTLCORI` i `GHCR_TOKEN_PIOXOLOTLCORI` stacka `deployer`), a właściciel widzi
+   wszystkie swoje paczki. Nie potrzeba „Connect repository”, ról w „Manage access” ani konta `PioxolotlHermes`. Po
+   pierwszym obrazie na `main` scalasz stack w InfraAutomation.
 
-   - strona paczki `https://github.com/users/PioxolotlCori/packages/container/package/cori-<nazwa>`: „Connect
-     repository” i wybór repo `cori-<nazwa>` (przycisku nie ma, gdy paczka jest już podpięta);
-   - ustawienia paczki `https://github.com/users/PioxolotlCori/packages/container/cori-<nazwa>/settings`, sekcja
-     „Manage access”: zaznaczone „Inherit access from source repository” (samo podpięcie repo nie wystarcza);
-   - w tej samej sekcji `PioxolotlHermes` ma rolę **Read** (jeśli go nie ma na liście: „Invite teams or people”).
-
-   Sprawdzenie podpięcia: `gh api users/PioxolotlCori/packages/container/cori-<nazwa> --jq .repository.full_name`
-   wypisuje `PioxolotlCori/cori-<nazwa>`. Roli `PioxolotlHermes` to nie sprawdza: potwierdza ją dopiero wdrożenie bez 403
-   (opis pułapki i ponowienie sygnału: `docs/pulapki.md` w InfraAutomation).
+   Sprawdzenie: raport na `#deploy` bez `403` i `denied`. Błąd podaje, czyim kluczem próbowano: `GHCR_TOKEN` bez
+   przyrostka znaczy, że deployer nie ma klucza właściciela obrazu; z przyrostkiem, że token wygasł albo nie ma zakresu
+   `read:packages` (InfraAutomation, `docs/deployer.md`, „Obrazy z rejestru”). Obraz innego właściciela wymaga osobnej
+   pary sekretów i dwóch linii w `compose.yaml` deployera.
 9. **Webhook `status` do deployera**, gdy usługa ma wpis `images` w `deployer.yaml` InfraAutomation (wdrożenie obrazu):
    zielone CI na `main` wdraża od razu, bez czekania na polling deployera (do godziny). Deployer nie sprawdza podpisu
    `status` i nie czyta treści (to tylko sygnał „sprawdź rejestr”), ale sekret musi być ustawiony, bo bez nagłówka
