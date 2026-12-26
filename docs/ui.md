@@ -62,6 +62,7 @@ Tak robią dziś `cori-tasks` i `cori-scheduler` (fakty z kodu, 25.12.2026); to 
    w module `src/html.rs` (wspólne części: `page`, `badge`, `input`, nazwy po polsku) i w `src/web*.rs` (strony).
    Nie ma plików szablonów. Biblioteki szablonów (`askama`, `maud`) nie wprowadzamy bez decyzji; gdyby strony urosły
    ponad to, co da się czytać, wybór biblioteki to osobna zmiana tego dokumentu.
+   Wyjątek: publiczne strony `cori-www` używają `maud` (odstępstwo O-22).
 2. **Zabezpieczanie ręczne, ale jedną funkcją.** Każda wartość pochodząca z danych (nazwa, opis, notatka, token CSRF,
    także w atrybutach) przechodzi przez `esc()` (`&`, `<`, `>`, `"`, `'`); funkcja ma ten sam kod w obu usługach.
    **Zakaz surowego HTML z danych**: nie ma „bezpiecznego” znacznika ani funkcji, która wstawia tekst bez `esc()`.
