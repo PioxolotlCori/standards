@@ -4,6 +4,8 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-26
 
+- Dokumentacja: `docs/deviations.md` ma odstępstwo O-22 (publiczne strony `cori-www` i zasilająca je `cori-redakcja`:
+  `maud`, własny wygląd, brak testów w przeglądarce i OTLP), a `docs/ui.md` odsyła do niego przy bibliotekach szablonów.
 - Dokumentacja: `docs/deviations.md` ma odstępstwo O-21 (kolejka zleceń dla węzłów w Postgresie i długie odpytywanie
   zamiast NATS); wyzwalacz O-02 nie wskazuje już węzłów.
 
