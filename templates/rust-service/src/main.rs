@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use anyhow::bail;
 use cori_service_template::config::Config;
 use cori_service_template::health;
+use cori_service_template::logging;
 use tokio::signal::unix::{SignalKind, signal};
 
 #[tokio::main]
@@ -15,11 +16,9 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
-    // In release builds `panic = "abort"`: the hook logs the panic, then the process ends and the supervisor
+    // In release builds `panic = "abort"`: the hook logs the place, then the process ends and the supervisor
     // (container or node) restarts it.
-    std::panic::set_hook(Box::new(|info| {
-        tracing::error!(panic = %info, "panic");
-    }));
+    std::panic::set_hook(Box::new(logging::report_panic));
     let config = Config::from_env()?;
     match std::env::args().nth(1).as_deref() {
         None | Some("run") => run(&config).await,
