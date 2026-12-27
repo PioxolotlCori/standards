@@ -2,6 +2,11 @@
 
 Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i dokumentacji standardu, od najnowszych.
 
+## 2026-12-27
+
+- Szablon usługi: maszynownia `v0.4.0` w `.masz/wersje.toml` (uproszczone zasady, ADR 0019 maszynowni). Nowa usługa nie
+  prowadzi listy zaległych recenzji.
+
 ## 2026-12-26
 
 - Dokumentacja: `docs/deviations.md` ma odstępstwo O-22 (publiczne strony `cori-www` i zasilająca je `cori-redakcja`:
