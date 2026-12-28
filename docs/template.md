@@ -31,6 +31,11 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 Wszystko robi agent kontem `PioxolotlCori`; człowiek jest potrzebny tylko przy sekretach.
 Repo, obraz i crate mają tę samą nazwę `cori-<nazwa>`.
 
+**Nazwa jest po angielsku** (decyzja Piotrka z 28.12.2026), jak kod: `cori-tasks`, `cori-learning`. Po polsku jest to, co
+widzi rodzina: tytuł strony, treść i adres (`nauka.maszlanka.pl`). Nazwa nie powtarza pojęcia zajętego w innym repo
+(`gateway` to brama w jądrze). Wyjątek: `maszynownia`, nazwa przejęta ze starszego repo. Repozytoria przemianowane 28.12
+(`cori-learning`, `cori-newsroom`, `cori-tourism`, `cori-inbox`) zachowują dawne nazwy crate'a, stacka i bazy.
+
 1. **Repo na GitHubie:** `gh repo create PioxolotlCori/cori-<nazwa> --private --description "..."`.
    Od razu dostęp dla Piotrka z prawem zapisu (zaproszenie, decyzja Piotrka z 19.12.2026, bez pytania):
    `gh api -X PUT repos/PioxolotlCori/cori-<nazwa>/collaborators/Pioxolotl -f permission=push`.
