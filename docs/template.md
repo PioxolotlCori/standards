@@ -36,6 +36,10 @@ widzi rodzina: tytuł strony, treść i adres (`nauka.maszlanka.pl`). Nazwa nie 
 (`gateway` to brama w jądrze). Wyjątek: `maszynownia`, nazwa przejęta ze starszego repo. Repozytoria przemianowane 28.12
 (`cori-learning`, `cori-newsroom`, `cori-tourism`, `cori-inbox`) zachowują dawne nazwy crate'a, stacka i bazy.
 
+Pilnuje tego `new-service.sh`: każde słowo nazwy musi być na liście [name-words.txt](../templates/name-words.txt), inaczej
+skrypt nic nie tworzy. Nowe angielskie słowo albo nazwę własną dopisz do listy w PR przed założeniem repo; polskiego nie
+dopisuj, zmień nazwę. Nazwy stacków i jednostek sprawdza osobno CI InfraAutomation (`hosts/name-words.yaml`).
+
 1. **Repo na GitHubie:** `gh repo create PioxolotlCori/cori-<nazwa> --private --description "..."`.
    Od razu dostęp dla Piotrka z prawem zapisu (zaproszenie, decyzja Piotrka z 19.12.2026, bez pytania):
    `gh api -X PUT repos/PioxolotlCori/cori-<nazwa>/collaborators/Pioxolotl -f permission=push`.

@@ -4,6 +4,8 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-28
 
+- `templates/new-service.sh` odrzuca nazwę ze słowem spoza listy `templates/name-words.txt` (nazwy są po angielsku); test
+  w `templates/test-new-service.sh`, uruchamiany w CI.
 - Dokumentacja: `docs/template.md` mówi, że nazwy repozytoriów są po angielsku, a po polsku to, co widzi rodzina.
 - Szablon usługi: hak paniki zapisuje w logu tylko miejsce (plik, wiersz, kolumna); nowy moduł `logging` z testem.
 

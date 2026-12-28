@@ -39,6 +39,7 @@ steps:
       # target/nextest/ci/ of the repo (nextest store in .config/nextest.toml), where the `masz` step reads it.
       CARGO_TARGET_DIR: /cache/target
     commands:
+      - sh templates/test-new-service.sh
       - sh templates/new-service.sh ci-check CIC /tmp/ci-check
       - cd /tmp/ci-check
       - rustup component add rustfmt clippy
