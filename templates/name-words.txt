@@ -13,7 +13,9 @@ inbox
 kernel
 learning
 lens
+mail
 newsroom
+reports
 scheduler
 service
 tasks
