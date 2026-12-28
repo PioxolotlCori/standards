@@ -19,6 +19,16 @@ echo "$name" | grep -Eq '^[a-z][a-z0-9-]*[a-z0-9]$' || { echo "name must be lowe
 echo "$prefix" | grep -Eq '^[A-Z]{3}$' || { echo "SPEC-PREFIX must be 3 uppercase letters (maszynownia: one prefix per capability)" >&2; exit 2; }
 [ ! -e "$target" ] || { echo "$target already exists" >&2; exit 2; }
 
+# English names only: every word of the name must be on the list (a Polish word often has no Polish letter to detect).
+words=$(dirname "$0")/name-words.txt
+[ -r "$words" ] || { echo "$words is missing" >&2; exit 2; }
+for word in $(echo "$name" | tr '-' ' '); do
+    grep -qxF -e "$word" "$words" || {
+        echo "'$word' is not in templates/name-words.txt. Names are English: change a Polish word; add an English word or a proper name to the list in a PR (docs/template.md)" >&2
+        exit 2
+    }
+done
+
 template=$(cd "$(dirname "$0")/rust-service" && pwd)
 snake=$(echo "$name" | tr '-' '_')
 mkdir -p "$target"
