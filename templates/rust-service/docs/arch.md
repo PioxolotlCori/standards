@@ -7,6 +7,7 @@
 | Składnik | Gdzie | Rola |
 |---|---|---|
 | `main.rs` | binarka | logi JSON, hak paniki, sygnały, podkomendy `run` i `health` |
+| `logging` | biblioteka | co hak paniki zapisuje w logu: tylko miejsce (plik, wiersz, kolumna) |
 | `config` | biblioteka | konfiguracja ze źródła nazwanych wartości (środowisko albo mapa w testach) |
 | `health` | biblioteka | plik bicia serca i jego sprawdzenie |
 

@@ -2,6 +2,10 @@
 
 Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i dokumentacji standardu, od najnowszych.
 
+## 2026-12-28
+
+- Szablon usługi: hak paniki zapisuje w logu tylko miejsce (plik, wiersz, kolumna); nowy moduł `logging` z testem.
+
 ## 2026-12-27
 
 - Szablon usługi: maszynownia `v0.4.0` w `.masz/wersje.toml` (uproszczone zasady, ADR 0019 maszynowni). Nowa usługa nie
