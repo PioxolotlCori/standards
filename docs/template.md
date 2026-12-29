@@ -117,6 +117,27 @@ Czerwony `tag-main` przy zielonym skanie = ponów potok (jeśli wygrał nowszy c
 bez zmiany, bo `main-order` uzna, że `main` nie jest przodkiem: `git merge-base` da kod 1); deployer nie zobaczy nowego obrazu, dopóki `main` się nie
 przesunie. Ponowienie starego potoku na `main` nie cofa już `main` (krok `main-order` to blokuje).
 
+## Z czym porównuje krok `masz`
+
+Reguły `masz check` o zmianach (np. pliki bramek razem z kodem) widzą tylko różnicę od podanej bazy:
+
+- **PR:** `git merge-base` gałęzi docelowej i `HEAD`.
+- **`push` na `main` i uruchomienie ręczne:** pierwszy rodzic commita (`HEAD^1`), czyli `main` sprzed scalenia.
+  `CI_PREV_COMMIT_SHA` nie jest bazą: to commit poprzedniego potoku gałęzi, bywa głową scalonego PR o tym samym drzewie
+  co scalenie, i wtedy różnica jest pusta (`cori-redakcja`, potok 15). Zmienna służy tylko do poszerzenia różnicy, gdy
+  leży dalej na linii pierwszych rodziców (kilka commitów wypchniętych bez commita scalającego).
+- **Pierwszy commit repozytorium:** drzewo samo ze sobą.
+- **Rodzica nie ma w klonie** (płytki klon) albo PR bez wspólnej bazy: krok jest czerwony.
+
+Ograniczenia (scalaj zwykłym commitem scalającym, wtedy żadne nie występuje):
+
+- Kilka commitów na `main` bez commita scalającego, także po „rebase and merge”: gdy poprzedni potok nie leży na linii
+  `main` albo potok uruchomiono ponownie ręcznie, widać tylko ostatni commit. W pierwszym przypadku krok wypisuje ostrzeżenie.
+- Gałąź, do której scalono `main`, wypchnięta na `main` bez nowego commita scalającego: pierwszym rodzicem jest wtedy
+  commit gałęzi, a nie poprzedni `main`.
+
+Klon zostaje pełny (`depth: 0`, `partial: false`). Test: `templates/test-masz-base.sh`.
+
 ## Wersje zasad i wydania
 
 Repo usługi zapisuje w `.masz/wersje.toml` wersje (tagi wydań) `standards` i maszynowni, wobec których je ostatnio

@@ -63,12 +63,34 @@ steps:
           # a PR always has a base; without it the diff rules (U5, U7, U9) would see nothing, so the step fails
           base="$(git merge-base "origin/$CI_COMMIT_TARGET_BRANCH" HEAD)"
         else
-          base="${CI_PREV_COMMIT_SHA:-}"
-          # push: first commit, manual run or unknown commit -> the tree against itself (layout and spec rules run)
-          if [ -z "$(printf %s "$base" | tr -d 0)" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+          # push and manual run: the base is the first parent of this commit (main before the merge).
+          # CI_PREV_COMMIT_SHA alone is not: it is the commit of the previous pipeline of the branch and can be the head
+          # of the merged PR, whose tree is the same as the merge commit, so the diff rules would see nothing.
+          # The parent is read from the commit object: a shallow clone hides it from `git rev-parse HEAD^1`.
+          head_object="$(git cat-file commit HEAD)"
+          parent="$(printf '%s\n' "$head_object" | sed -n '/^$/q;s/^parent //p' | sed -n 1p)"
+          if [ -z "$parent" ]; then
+            # the first commit of the repository: the tree against itself (layout and spec rules run)
             base="$(git rev-parse HEAD)"
+          else
+            git cat-file -e "$parent^{commit}" ||
+              { echo "the parent $parent of this commit is not in the clone (shallow?): no base for masz check"; exit 1; }
+            base="$parent"
+            # several commits pushed without a merge commit: the previous pipeline commit widens the diff, but only
+            # when it lies further back on the first-parent line (so it was the tip of this branch, not of a merged one)
+            prev="${CI_PREV_COMMIT_SHA:-}"
+            if [ -n "$prev" ]; then
+              first_parents="$(git rev-list --first-parent "$parent")"
+              if printf '%s\n' "$first_parents" | grep -qx -- "$prev"; then
+                [ "$prev" = "$parent" ] || echo "base widened from the parent $parent to the previous pipeline commit"
+                base="$prev"
+              elif ! git rev-parse -q --verify "HEAD^2" >/dev/null; then
+                echo "warning: not a merge commit and $prev is not on the first-parent line: only the last commit is compared"
+              fi
+            fi
           fi
         fi
+        echo "masz check against $base"
         uvx --from "git+https://github.com/PioxolotlCori/maszynownia@$masz_ref" masz check --base "$base" --junit target/nextest/ci/junit.xml
 
   # Rule versions (maszynownia ADR 0016): this step is red when a newer release of the standard or of maszynownia
