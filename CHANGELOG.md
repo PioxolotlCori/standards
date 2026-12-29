@@ -2,6 +2,13 @@
 
 Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i dokumentacji standardu, od najnowszych.
 
+## 2026-12-29
+
+- Szablon usługi: krok `masz` przy `push` na `main` i przy uruchomieniu ręcznym porównuje z pierwszym rodzicem commita
+  (`HEAD^1`), nie z `CI_PREV_COMMIT_SHA`. Ta zmienna bywa głową scalonego PR, więc `masz check` nie widział zmiany i obraz
+  powstawał mimo czerwonego PR. Gdy rodzica nie ma w klonie (płytki klon), krok jest czerwony. Test fragmentu:
+  `templates/test-masz-base.sh`. Istniejące usługi mają ten sam fragment i trzeba go w nich poprawić osobną zmianą.
+
 ## 2026-12-28
 
 - `templates/new-service.sh` odrzuca nazwę ze słowem spoza listy `templates/name-words.txt` (nazwy są po angielsku); test
