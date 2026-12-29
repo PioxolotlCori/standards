@@ -129,9 +129,14 @@ Reguły `masz check` o zmianach (np. pliki bramek razem z kodem) widzą tylko r�
 - **Pierwszy commit repozytorium:** drzewo samo ze sobą.
 - **Rodzica nie ma w klonie** (płytki klon) albo PR bez wspólnej bazy: krok jest czerwony.
 
-Ograniczenie: przy kilku commitach wypchniętych bez commita scalającego, gdy poprzedni potok gałęzi nie był potokiem
-`main` (np. był potokiem PR), widać tylko ostatni commit. Zmiany idą przez PR ze scaleniem, więc to przypadek poza
-procesem. Klon zostaje pełny (`depth: 0`, `partial: false`). Test: `templates/test-masz-base.sh`.
+Ograniczenia (scalaj zwykłym commitem scalającym, wtedy żadne nie występuje):
+
+- Kilka commitów na `main` bez commita scalającego, także po „rebase and merge”: gdy poprzedni potok nie leży na linii
+  `main` albo potok uruchomiono ponownie ręcznie, widać tylko ostatni commit. W pierwszym przypadku krok wypisuje ostrzeżenie.
+- Gałąź, do której scalono `main`, wypchnięta na `main` bez nowego commita scalającego: pierwszym rodzicem jest wtedy
+  commit gałęzi, a nie poprzedni `main`.
+
+Klon zostaje pełny (`depth: 0`, `partial: false`). Test: `templates/test-masz-base.sh`.
 
 ## Wersje zasad i wydania
 

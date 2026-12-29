@@ -67,6 +67,9 @@ expect "merged PR, previous pipeline was main" "$r" push "$a" "$a"
 expect "merged PR, no previous pipeline" "$r" push "" "$a"
 expect "merged PR, unknown previous commit" "$r" push 0000000000000000000000000000000000000000 "$a"
 expect "manual run of a merge commit" "$r" manual "$m" "$a"
+commit "$r" n >/dev/null
+expect "commit after the merge, previous pipeline was the head of the merged PR" "$r" push "$b2" "$m"
+expect "commit after the merge, previous pipeline was main before it" "$r" push "$a" "$a"
 
 # commits without a merge: A - C - D
 r="$tmp/linear"
@@ -74,6 +77,12 @@ new_repo "$r"
 a=$(commit "$r" a)
 expect "first commit of the repository" "$r" push "" "$a"
 expect "manual run of the first commit" "$r" manual "$a" "$a"
+git init -q -b main "$tmp/message"
+mkdir "$tmp/message/.masz"
+cp "$r/.masz/wersje.toml" "$tmp/message/.masz/"
+git -C "$tmp/message" add .masz
+git -C "$tmp/message" commit -qm first -m "parent $a"
+expect "first commit with a line 'parent' in its message" "$tmp/message" push "" "$(git -C "$tmp/message" rev-parse HEAD)"
 c=$(commit "$r" c)
 expect "one commit" "$r" push "$a" "$a"
 d=$(commit "$r" d)
@@ -86,6 +95,11 @@ git clone -q "file://$tmp/linear" "$tmp/pr"
 git -C "$tmp/pr" checkout -qb feature
 commit "$tmp/pr" p >/dev/null
 expect "pull request" "$tmp/pr" pull_request "" "$d"
+git -C "$tmp/pr" checkout -q --orphan unrelated
+git -C "$tmp/pr" commit -qm unrelated
+if run_step "$tmp/pr" pull_request ""; then echo "FAIL: pull request without a common base: the step passed" >&2; exit 1; fi
+[ ! -e "$MASZ_BASE_FILE" ] || { echo "FAIL: pull request without a common base: masz check ran" >&2; exit 1; }
+echo "ok: pull request without a common base is red"
 
 # shallow clones: without the parent the step is red, never the tree against itself
 git clone -q --depth 1 "file://$tmp/linear" "$tmp/shallow1"

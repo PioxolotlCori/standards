@@ -81,7 +81,12 @@ steps:
             prev="${CI_PREV_COMMIT_SHA:-}"
             if [ -n "$prev" ]; then
               first_parents="$(git rev-list --first-parent "$parent")"
-              if printf '%s\n' "$first_parents" | grep -qx -- "$prev"; then base="$prev"; fi
+              if printf '%s\n' "$first_parents" | grep -qx -- "$prev"; then
+                [ "$prev" = "$parent" ] || echo "base widened from the parent $parent to the previous pipeline commit"
+                base="$prev"
+              elif ! git rev-parse -q --verify "HEAD^2" >/dev/null; then
+                echo "warning: not a merge commit and $prev is not on the first-parent line: only the last commit is compared"
+              fi
             fi
           fi
         fi
