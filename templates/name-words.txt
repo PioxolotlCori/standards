@@ -21,6 +21,7 @@ service
 tasks
 template
 tourism
+trail
 trial
 workspace
 www
