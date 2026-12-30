@@ -133,11 +133,13 @@ Sekret `ghcr_token` jest w pięciu krokach: `image`, `digest`, `image-scan-and-s
 logują się do pliku istniejącego tylko na czas kroku (`umask 077`, `trap ... EXIT`). Nowa etykieta dochodzi bez wypychania
 warstw. Test skryptów `digest`, `image-scan-and-sbom`, `scanned`, `history` i `tag-main` z podstawionym rejestrem i skanerem:
 `templates/test-release-steps.sh`.
-Rozmowę z rejestrem `digest` i `tag-main` ponawiają do trzech razy z limitem czasu, a `main` jest czytany przed każdą próbą
-kopii. `image-scan-and-sbom` ponawia do trzech razy tylko nieudane pobranie obrazu (brak manifestu albo warstwy, limit
-i błąd serwera rejestru, zerwane połączenie), rozpoznane po treści błędu trivy. Znaleziona podatność ma własny kod
-wyjścia (`--exit-code 10`) i zatrzymuje wydanie od razu; nieznany błąd, także pobrania bazy podatności, też. Pobrania kodu
-wtyczka git nie ponawia: gdy padnie na sieci, uruchom potok jeszcze raz.
+Rozmowę z rejestrem `digest`, `scanned` i `tag-main` ponawiają do trzech razy z limitem czasu, a `main` jest czytany
+przed każdą próbą kopii. Inny digest pod etykietą zatrzymuje `scanned` od razu. `image-scan-and-sbom` ponawia do trzech
+razy tylko nieudane pobranie obrazu (brak manifestu albo warstwy, limit i błąd serwera rejestru, zerwane połączenie),
+rozpoznane po treści błędu trivy i tylko dla obrazu tej usługi (pobranie bazy podatności, także z ghcr.io, nie jest
+ponawiane). Znaleziona podatność ma własny kod wyjścia (`--exit-code 10`) i zatrzymuje wydanie od razu; nieznany błąd,
+także pobrania bazy podatności, też. Pobrania kodu wtyczka git nie ponawia: gdy padnie na sieci, uruchom potok jeszcze
+raz.
 
 **Duży plik w obrazie, który się nie zmienia** (program Claude 320 MB w `cori-discord`, ONNX Runtime 30 MB
 w `cori-kernel`): zwykły Kaniko zapisuje w warstwie bieżące daty, więc przy każdym wydaniu powstaje nowa warstwa
