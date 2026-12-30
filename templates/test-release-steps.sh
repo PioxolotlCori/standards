@@ -32,6 +32,10 @@ for script in scanned history tag-main; do
     # Woodpecker replaces ${NAME} in the file before any shell sees it, and an unknown name becomes nothing
     if grep -n '\${' "$tmp/$script.sh"; then die "$script: \${...} is replaced by Woodpecker, use \$NAME"; fi
 done
+# every call to the registry has a time limit: a stalled connection must not hold a release
+if sed 's/^ *#.*//' "$tmp/tag-main.sh" | grep 'regctl ' | grep -v 'timeout [0-9]* regctl '; then
+    die "tag-main: a call of regctl without a time limit"
+fi
 ok "the scripts of the steps were found"
 
 # ---- what the files must keep
@@ -56,6 +60,19 @@ file() { # <reference>; prints the file with the digest or the image
 }
 echo "$1 $2" >>"$REG/log"
 [ "${REG_FAIL:-}" != "$1 $2" ] || { echo "stub: registry error" >&2; exit 1; }
+# $REG/fail-<command>-<subcommand> holds how many more calls of this command fail (a connection that comes back)
+flaky="$REG/fail-$1-$2"
+if [ -e "$flaky" ] && [ "$(cat "$flaky")" -gt 0 ]; then
+    echo $(($(cat "$flaky") - 1)) >"$flaky"
+    case "$1 $2" in
+    "image copy") # cut after the registry took it, or while another release moved main
+        if [ -e "$REG/copy-arrives" ]; then basename "$(file "$3")" >"$REG/tags/${4##*:}"; fi
+        if [ -e "$REG/copy-race" ]; then mv "$REG/copy-race" "$REG/tags/main"; fi ;;
+    *) echo half-of-an-answer ;;
+    esac
+    echo "stub: connection timed out" >&2
+    exit 1
+fi
 case "$1 $2" in
 "registry login") [ "$(cat)" = registry-key ] && : >"$REGCTL_CONFIG" ;;
 "tag ls") if [ -e "$REG/cut-list" ]; then cat "$REG/cut-list"; else ls "$REG/tags"; fi ;;
@@ -69,7 +86,9 @@ case "$1 $2" in
 *) echo "stub: unknown command $*" >&2; exit 1 ;;
 esac
 STUB
-chmod +x "$tmp/bin/regctl"
+# the steps wait between attempts; the tests do not
+printf '#!/bin/sh\n' >"$tmp/bin/sleep"
+chmod +x "$tmp/bin/regctl" "$tmp/bin/sleep"
 
 export PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@invalid
@@ -201,6 +220,33 @@ if tag_main; then die "race: the step passed"; fi
 grep -q 'main changed during this release' "$tmp/out" || die "race: red for another reason"
 main_is 3 || die "race: the newer release was replaced"
 ok "tag-main: main moved during the release: red, the newer release stays"
+for flaky in registry-login tag-ls image-config image-digest image-copy; do
+    registry "$b"
+    echo 2 >"$REG/fail-$flaky"
+    moved "$flaky fails twice, then works"
+done
+registry "$b"
+echo 1 >"$REG/fail-image-copy"
+: >"$REG/copy-arrives"
+moved "the copy was cut, but the registry had it"
+registry "$b"
+echo "$d" >"$REG/images/$(img 3)"
+img 3 >"$REG/copy-race"
+echo 1 >"$REG/fail-image-copy"
+if tag_main; then die "race after a failed copy: the step passed"; fi
+grep -q 'main changed during this release' "$tmp/out" || die "race after a failed copy: red for another reason"
+main_is 3 || die "race after a failed copy: the newer release was replaced"
+ok "tag-main: main moved between two attempts of the copy: red, the newer release stays"
+registry "$b"
+echo 9 >"$REG/fail-image-copy"
+if tag_main; then die "copy never works: the step passed"; fi
+grep -q 'after the copy' "$tmp/out" && main_is 2 || die "copy never works: wrong result"
+[ "$(cat "$REG/fail-image-copy")" = 6 ] || die "copy never works: not three attempts"
+ok "tag-main: the copy fails three times: red, main stays"
+registry "$b"
+echo 3 >"$REG/fail-image-copy"
+: >"$REG/copy-arrives"
+moved "every copy was cut, but the registry had it"
 registry "$b"
 rm "$p/ancestors.list"
 red "no history" "no history"

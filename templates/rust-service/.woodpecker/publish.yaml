@@ -69,23 +69,34 @@ steps:
         export REGCTL_CONFIG=/tmp/regctl-config.json
         trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
         fail() { echo "ERROR: $1; tag main is not moved"; exit 1; }
+        # Reads of the registry: three attempts, each with its own limit (30.12: one stalled connection held a release for
+        # 3 minutes and then failed it). Only the output of the attempt that succeeded is passed on.
+        read_registry() {
+          for attempt in 1 2 3; do
+            if out="$(timeout 30 regctl "$@")"; then printf '%s\n' "$out"; return 0; fi
+            echo "registry: attempt $attempt failed ($1 $2)" >&2
+            [ "$attempt" = 3 ] || sleep 5
+          done
+          return 1
+        }
         [ -s ancestors.list ] && [ -s commits.list ] || fail "no history from the step history"
         test -n "$GHCR_TOKEN"
-        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        login() { printf '%s' "$GHCR_TOKEN" | timeout 30 regctl registry login ghcr.io -u PioxolotlCori --pass-stdin; }
+        login || { sleep 5; login; } || { sleep 5; login; } || fail "cannot log in to the registry"
         repo=ghcr.io/pioxolotlcori/service-template
         scanned="scanned-$(printf %.12s "$CI_COMMIT_SHA")-$CI_PIPELINE_NUMBER"
-        revision() { regctl image config "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'; }
+        revision() { read_registry image config "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'; }
         # Prints the commit of the image under `main`, or `none`. The list must show the tag of this pipeline: an empty or
         # cut list is an error, not "no main".
         main_revision() {
-          tags="$(regctl tag ls "$repo")" || return 1
+          tags="$(read_registry tag ls "$repo")" || return 1
           printf '%s\n' "$tags" | grep -qxF "$scanned" || return 1
           if ! printf '%s\n' "$tags" | grep -qxF main; then echo none; return 0; fi
           label="$(revision "$repo:main")" || return 1
           if [ "$label" = none ]; then echo "'none'"; else printf '%s\n' "$label"; fi # a label is never "no main"
         }
 
-        d="$(regctl image digest "$repo:$scanned")" || fail "no scanned image of this pipeline ($scanned)"
+        d="$(read_registry image digest "$repo:$scanned")" || fail "no scanned image of this pipeline ($scanned)"
         printf '%s\n' "$d" | grep -Eqx 'sha256:[0-9a-f]{64}' || fail "'$d' is not a digest"
         rev="$(revision "$repo@$d")" || fail "cannot read the scanned image"
         [ "$rev" = "$CI_COMMIT_SHA" ] || fail "the scanned image has revision label '$rev', not $CI_COMMIT_SHA"
@@ -104,8 +115,18 @@ steps:
           fail "main is from $before, a commit this clone does not know"
         fi
 
-        now="$(main_revision)" || fail "cannot read main from the registry"
-        [ "$now" = "$before" ] || fail "main changed during this release (was $before, now $now), re-run this pipeline"
-        regctl image copy "$repo@$d" "$repo:main"
-        [ "$(regctl image digest "$repo:main")" = "$d" ] || { echo "ERROR: main is not $d after the copy"; exit 1; }
+        # The copy, also up to three times. `main` is read right before every attempt: another release may have moved it.
+        for attempt in 1 2 3; do
+          now="$(main_revision)" || fail "cannot read main from the registry"
+          if [ "$now" != "$before" ]; then
+            # a copy that was cut may still have reached the registry
+            [ "$attempt" != 1 ] && [ "$(read_registry image digest "$repo:main")" = "$d" ] && break
+            fail "main changed during this release (was $before, now $now), re-run this pipeline"
+          fi
+          if timeout 60 regctl image copy "$repo@$d" "$repo:main"; then break; fi
+          echo "registry: copy attempt $attempt failed"
+          [ "$attempt" = 3 ] || sleep 5
+        done
+        # The registry decides, not the exit code of the last copy: a copy that was cut may still have arrived.
+        [ "$(read_registry image digest "$repo:main")" = "$d" ] || { echo "ERROR: main is not $d after the copy"; exit 1; }
         echo "main is now $d"
