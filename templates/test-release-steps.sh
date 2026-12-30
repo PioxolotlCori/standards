@@ -1,6 +1,7 @@
 #!/bin/sh
-# Tests of the steps that decide what the deployer gets: `scanned` in release.yaml, `history` and `tag-main` in
-# publish.yaml. The scripts are taken from the template as they are and run on a small real repository; `regctl` is a stub.
+# Tests of the steps that decide what the deployer gets: `digest`, `image-scan-and-sbom` and `scanned` in release.yaml,
+# `history` and `tag-main` in publish.yaml. The scripts are taken from the template as they are and run on a small real
+# repository; `regctl` and `trivy` are stubs.
 # STEP_SHELL: the shell that runs the steps (default sh; also run with `busybox sh`, the shell of the regctl image).
 set -eu
 root=$(cd "$(dirname "$0")" && pwd)
@@ -21,19 +22,23 @@ step() { # <file> <step>; prints the script block of the step
          script && /^$/ { print; next }
          script { exit }' "$1"
 }
+step "$flows/release.yaml" digest >"$tmp/digest.sh"
+step "$flows/release.yaml" image-scan-and-sbom >"$tmp/scan.sh"
 step "$flows/release.yaml" scanned >"$tmp/scanned.sh"
 step "$flows/publish.yaml" history >"$tmp/history.sh"
 step "$flows/publish.yaml" tag-main >"$tmp/tag-main.sh"
+grep -q 'image.digest' "$tmp/digest.sh" || die "the script of the step digest was not found"
+grep -q 'trivy image' "$tmp/scan.sh" || die "the script of the step image-scan-and-sbom was not found"
 grep -q 'regctl image copy' "$tmp/scanned.sh" || die "the script of the step scanned was not found"
 grep -q 'ancestors.list' "$tmp/history.sh" || die "the script of the step history was not found"
 grep -q 'regctl image copy' "$tmp/tag-main.sh" || die "the script of the step tag-main was not found"
-for script in scanned history tag-main; do
+for script in digest scan scanned history tag-main; do
     ${STEP_SHELL:-sh} -n "$tmp/$script.sh" || die "$script: syntax"
     # Woodpecker replaces ${NAME} in the file before any shell sees it, and an unknown name becomes nothing
     if grep -n '\${' "$tmp/$script.sh"; then die "$script: \${...} is replaced by Woodpecker, use \$NAME"; fi
 done
 # every call to the registry has a time limit: a stalled connection must not hold a release
-if sed 's/^ *#.*//' "$tmp/tag-main.sh" | grep 'regctl ' | grep -v 'timeout [0-9]* regctl '; then
+if sed 's/^ *#.*//' "$tmp/digest.sh" "$tmp/tag-main.sh" | grep 'regctl ' | grep -v 'timeout [0-9]* regctl '; then
     die "tag-main: a call of regctl without a time limit"
 fi
 ok "the scripts of the steps were found"
@@ -86,9 +91,52 @@ case "$1 $2" in
 *) echo "stub: unknown command $*" >&2; exit 1 ;;
 esac
 STUB
+cat >"$tmp/bin/trivy" <<'STUB'
+#!/bin/sh
+# $REG/trivy-plan holds one word per call: how that call ends. Error texts are those of trivy 0.76.2.
+set -eu
+echo "$*" >>"$REG/trivy-log"
+outcome=$(sed -n 1p "$REG/trivy-plan")
+sed 1d "$REG/trivy-plan" >"$REG/trivy-plan.rest" && mv "$REG/trivy-plan.rest" "$REG/trivy-plan"
+code=0 format=table output=
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --exit-code) code=$2; shift ;;
+    --format) format=$2; shift ;;
+    --output) output=$2; shift ;;
+    esac
+    shift
+done
+fatal() { printf '2026-12-30T16:07:02Z\tFATAL\tFatal error\trun error: image scan error: scan error: %b\n' "$1" >&2; exit 1; }
+layer='scan failed: failed analysis: analyze error: pipeline error: failed to analyze layer (sha256:bd3c): unable to get uncompressed layer sha256:bd3c: failed to get the layer content (sha256:bd3c):'
+find='unable to initialize a scan service: unable to initialize an image scan service: unable to find the specified image "ghcr.io/pioxolotlcori/service-template" in ["remote"]: 1 error occurred:\n\t* remote error:'
+url=https://ghcr.io/v2/pioxolotlcori/service-template
+case "$outcome" in
+ok)
+    echo "report: nothing found"
+    [ "$format" != cyclonedx ] || printf '{"bom-ref": "a", "purl": "pkg:cargo/serde@1.0.0"}\n' >"$output" ;;
+vuln)
+    # words of a download error in the report and in a warning must not matter
+    echo "report: CVE-0000-0000 HIGH connection reset by peer"
+    printf 'WARN\tGet "https://ghcr.io/v2/": i/o timeout\n' >&2
+    exit "$code" ;;
+blob) fatal "$layer GET $url/blobs/sha256:5263: BLOB_UNKNOWN: blob unknown to registry" ;;
+manifest) fatal "$find GET $url/manifests/sha256:7f70: MANIFEST_UNKNOWN: manifest unknown\n\n" ;;
+server) fatal "$find GET $url/manifests/sha256:7f70: unexpected status code 503 Service Unavailable\n\n" ;;
+timeout) fatal "$find Get \"https://ghcr.io/v2/\": dial tcp 140.82.121.33:443: i/o timeout\n\n" ;;
+blobhost) fatal "$layer Get \"https://pkg-containers.githubusercontent.com/ghcr1/blobs/sha256:5263?se=1\": net/http: TLS handshake timeout" ;;
+cut) fatal "$layer read tcp 172.17.0.2:5000->185.199.111.154:443: read: connection reset by peer" ;;
+denied) fatal "$find GET https://ghcr.io/token?scope=repository: UNAUTHORIZED: authentication required\n\n" ;;
+database) fatal 'init error: DB error: failed to download vulnerability DB: Get "https://mirror.gcr.io/v2/": dial tcp: i/o timeout' ;;
+corrupt) fatal "$layer unexpected data in the tar header" ;;
+silent) echo 'WARN	GET https://ghcr.io/v2/x: MANIFEST_UNKNOWN' >&2; exit 1 ;;
+killed) exit 137 ;;
+*) echo "stub: no plan for this call" >&2; exit 99 ;;
+esac
+STUB
 # the steps wait between attempts; the tests do not
 printf '#!/bin/sh\n' >"$tmp/bin/sleep"
-chmod +x "$tmp/bin/regctl" "$tmp/bin/sleep"
+chmod +x "$tmp/bin/regctl" "$tmp/bin/trivy" "$tmp/bin/sleep"
 
 export PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@invalid
@@ -250,5 +298,79 @@ moved "every copy was cut, but the registry had it"
 registry "$b"
 rm "$p/ancestors.list"
 red "no history" "no history"
+
+# ---- digest
+
+digest() { run digest "$p" CI_COMMIT_SHA="$c" GHCR_TOKEN=registry-key "$@"; }
+pushed() { # <revision of the pushed image>
+    rm -rf "$REG"
+    mkdir -p "$REG/tags" "$REG/images"
+    echo "$1" >"$REG/images/$(img 1)"
+    img 1 >"$REG/tags/sha-$(printf %.12s "$c")"
+    rm -f "$p/image.digest"
+}
+pushed "$c"
+digest || die "digest: the step failed"
+[ "$(cat "$p/image.digest")" = "$(img 1)" ] || die "digest: wrong digest"
+ok "digest: the digest of the pushed image"
+for flaky in registry-login image-digest image-config; do
+    pushed "$c"
+    echo 2 >"$REG/fail-$flaky"
+    digest || die "digest: $flaky fails twice: the step failed"
+    [ "$(cat "$p/image.digest")" = "$(img 1)" ] || die "digest: $flaky fails twice: wrong digest"
+    ok "digest: $flaky fails twice, then works"
+    pushed "$c"
+    echo 9 >"$REG/fail-$flaky"
+    if digest; then die "digest: $flaky never works: the step passed"; fi
+    [ "$(cat "$REG/fail-$flaky")" = 6 ] || die "digest: $flaky never works: not three attempts"
+    ok "digest: $flaky never works: red after three attempts"
+done
+pushed "$b"
+if digest; then die "digest: another commit: the step passed"; fi
+grep -q 'has revision label' "$tmp/out" && [ "$(grep -c 'image config' "$REG/log")" = 1 ] || die "digest: another commit: wrong result"
+ok "digest: the image of another commit: red at once"
+
+# ---- image-scan-and-sbom
+
+scan() { # <outcome of each call of trivy> ...
+    rm -rf "$REG" "$p/sbom.cdx.json"
+    mkdir -p "$REG"
+    printf '%s\n' "$@" >"$REG/trivy-plan"
+    img 1 >"$p/image.digest"
+    run scan "$p"
+}
+calls() { [ "$(wc -l <"$REG/trivy-log")" -eq "$1" ]; }
+
+scan ok ok || die "scan: the step failed"
+calls 2 && [ -s "$p/sbom.cdx.json" ] || die "scan: no SBOM"
+[ "$(grep -c "@$(img 1)\$" "$REG/trivy-log")" = 2 ] || die "scan: not the digest"
+sed -n 1p "$REG/trivy-log" | grep -q -- '--exit-code 10 --severity HIGH,CRITICAL --ignore-unfixed' || die "scan: the scan was weakened"
+ok "scan: green scan and SBOM of the digest"
+for passing in blob manifest server timeout blobhost cut; do
+    scan "$passing" "$passing" ok ok || die "scan: $passing twice, then works: the step failed"
+    calls 4 || die "scan: $passing: wrong number of calls"
+    ok "scan: $passing twice, then works"
+done
+scan vuln ok ok && die "scan: a finding passed"
+calls 1 || die "scan: a finding was scanned again"
+grep -q 'found vulnerabilities' "$tmp/out" || die "scan: a finding: red for another reason"
+ok "scan: a finding: red at once, no second attempt"
+scan blob vuln ok ok && die "scan: a finding after a failed download passed"
+calls 2 || die "scan: a finding after a failed download was scanned again"
+ok "scan: a finding after a failed download: red, no further attempt"
+scan blob blob blob ok ok && die "scan: the download never works: the step passed"
+calls 3 || die "scan: the download never works: not three attempts"
+ok "scan: the download never works: red after three attempts"
+for other in denied database corrupt silent killed; do
+    scan "$other" ok ok && die "scan: $other: the step passed"
+    calls 1 || die "scan: $other was tried again"
+    ok "scan: $other: red at once"
+done
+scan ok blob ok || die "SBOM: a failed download, then works: the step failed"
+calls 3 || die "SBOM: wrong number of calls"
+ok "scan: the download for the SBOM fails once, then works"
+scan ok corrupt && die "SBOM: an unknown error passed"
+calls 2 || die "SBOM: an unknown error was tried again"
+ok "scan: an unknown error of the SBOM: red at once"
 
 echo "release steps: OK"

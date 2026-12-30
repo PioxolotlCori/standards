@@ -67,7 +67,9 @@ steps:
   # The digest of the image just pushed, read once: the scan and the tag `scanned-...` both use this digest, not the
   # movable tag `sha-...`, so overwriting that tag in the meantime cannot pass off an image that was not scanned.
   # The image must carry this commit as its revision label. The registry login of the regctl steps goes to a file that
-  # exists only for the step (umask 077, removed on exit).
+  # exists only for the step (umask 077, removed on exit). Every call to the registry is tried three times, as in
+  # `publish.yaml`: ghcr.io may not know a digest a second after it has given it (30.12: MANIFEST_UNKNOWN). Only the
+  # calls are repeated; a wrong digest or revision label stops the step at once.
   - name: digest
     depends_on: [image]
     image: *regctl_image
@@ -76,18 +78,32 @@ steps:
         from_secret: ghcr_token
     commands:
       - |
-        set -e
+        set -eu
         umask 077
         export REGCTL_CONFIG=/tmp/regctl-config.json
         trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
+        fail() { echo "ERROR: $1"; exit 1; }
+        read_registry() {
+          for attempt in 1 2 3; do
+            if out="$(timeout 30 regctl "$@")"; then printf '%s\n' "$out"; return 0; fi
+            echo "registry: attempt $attempt failed ($1 $2)" >&2
+            [ "$attempt" = 3 ] || sleep 5
+          done
+          return 1
+        }
         test -n "$GHCR_TOKEN"
-        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
-        regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} > image.digest
-        grep -Eq '^sha256:[0-9a-f]{64}$' image.digest
+        login() { printf '%s' "$GHCR_TOKEN" | timeout 30 regctl registry login ghcr.io -u PioxolotlCori --pass-stdin; }
+        login || { sleep 5; login; } || { sleep 5; login; } || fail "cannot log in to the registry"
+        read_registry image digest ghcr.io/pioxolotlcori/service-template:sha-$(printf %.12s "$CI_COMMIT_SHA") > image.digest || fail "cannot read the digest of the pushed image"
+        grep -Eq '^sha256:[0-9a-f]{64}$' image.digest || fail "no digest of the pushed image"
         cat image.digest
-        rev="$(regctl image config "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
-        if [ "$rev" != "$CI_COMMIT_SHA" ]; then echo "ERROR: the image has revision label '$rev', not $CI_COMMIT_SHA"; exit 1; fi
+        rev="$(read_registry image config "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" || fail "cannot read the pushed image"
+        [ "$rev" = "$CI_COMMIT_SHA" ] || fail "the image has revision label '$rev', not $CI_COMMIT_SHA"
 
+  # Scan and SBOM of that digest. A finding stops the release at once: `--exit-code 10` is its own code, and it is never
+  # repeated. Only a failed download of the image from the registry (30.12: BLOB_UNKNOWN of a layer just pushed) is
+  # tried again, three times in all; it is recognised by the text of the fatal error of trivy. Any other error, also one
+  # not known here, stops the step.
   - name: image-scan-and-sbom
     depends_on: [digest]
     image: *trivy_image
@@ -96,10 +112,35 @@ steps:
       TRIVY_PASSWORD:
         from_secret: ghcr_token
     commands:
-      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
-      - trivy image --format cyclonedx --output sbom.cdx.json "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
-      - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
-      - echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
+      - |
+        set -eu
+        image="ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
+        log="$(mktemp)"
+        trap 'rm -f "$log"' EXIT INT TERM
+        # passing: a missing manifest or blob, a limit or an error of the server, a broken connection
+        passing='MANIFEST_UNKNOWN|BLOB_UNKNOWN|TOOMANYREQUESTS|unexpected status code (429|50[0234])|i/o timeout|TLS handshake timeout|Client[.]Timeout|context deadline exceeded|connection reset by peer|connection refused|network is unreachable|no such host|server misbehaving|unexpected EOF|: EOF|http2: |stream error'
+        request='(GET|HEAD|Get|Head) "?https://(ghcr[.]io|pkg-containers[.]githubusercontent[.]com)[/:?"]'
+        # a connection cut while a layer is read has no address in the message
+        cut='failed to analyze layer .*(connection reset by peer|unexpected EOF|i/o timeout|http2: |stream error)'
+        scan() {
+          for attempt in 1 2 3; do
+            status=0
+            trivy image --image-src remote "$@" "$image" 2>"$log" || status=$?
+            cat "$log" >&2
+            case "$status" in
+            0) return 0 ;;
+            10) echo "ERROR: the scan found vulnerabilities" >&2; return 10 ;;
+            esac
+            sed -n '/FATAL/,$p' "$log" | grep -Eq "($request.*($passing))|($cut)" || return "$status"
+            echo "registry: attempt $attempt to download the image failed" >&2
+            [ "$attempt" = 3 ] || sleep 5
+          done
+          return "$status"
+        }
+        scan --exit-code 10 --severity HIGH,CRITICAL --ignore-unfixed
+        scan --format cyclonedx --output sbom.cdx.json
+        echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
+        echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
 
   # After a green scan the scanned digest gets a tag of this commit and this pipeline: workflows share no files, so this
   # tag tells `publish.yaml` which digest was scanned. A re-run is a new pipeline with a new number, hence a new tag.

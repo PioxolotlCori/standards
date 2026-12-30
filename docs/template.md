@@ -131,8 +131,12 @@ wskazuje X”. Cofnięcie wydania to commit odwracający zmianę, nie ponowienie
 
 Sekret `ghcr_token` jest w pięciu krokach: `image`, `digest`, `image-scan-and-sbom`, `scanned` i `tag-main`; kroki regctl
 logują się do pliku istniejącego tylko na czas kroku (`umask 077`, `trap ... EXIT`). Nowa etykieta dochodzi bez wypychania
-warstw. Test skryptów `scanned`, `history` i `tag-main` z podstawionym rejestrem: `templates/test-release-steps.sh`.
-Rozmowę z rejestrem `tag-main` ponawia do trzech razy z limitem czasu, a `main` czyta przed każdą próbą kopii. Pobrania kodu
+warstw. Test skryptów `digest`, `image-scan-and-sbom`, `scanned`, `history` i `tag-main` z podstawionym rejestrem i skanerem:
+`templates/test-release-steps.sh`.
+Rozmowę z rejestrem `digest` i `tag-main` ponawiają do trzech razy z limitem czasu, a `main` jest czytany przed każdą próbą
+kopii. `image-scan-and-sbom` ponawia do trzech razy tylko nieudane pobranie obrazu (brak manifestu albo warstwy, limit
+i błąd serwera rejestru, zerwane połączenie), rozpoznane po treści błędu trivy. Znaleziona podatność ma własny kod
+wyjścia (`--exit-code 10`) i zatrzymuje wydanie od razu; nieznany błąd, także pobrania bazy podatności, też. Pobrania kodu
 wtyczka git nie ponawia: gdy padnie na sieci, uruchom potok jeszcze raz.
 
 **Duży plik w obrazie, który się nie zmienia** (program Claude 320 MB w `cori-discord`, ONNX Runtime 30 MB
