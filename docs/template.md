@@ -106,6 +106,20 @@ commit odwracający zmianę, nie ponowienie starego potoku. Sekret `ghcr_token` 
 na czas kroku (`umask 077`, `trap ... EXIT`). Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego
 repozytorium).
 
+**Duży plik w obrazie, który się nie zmienia** (program Claude 320 MB w `cori-discord`, ONNX Runtime 30 MB
+w `cori-kernel`): zwykły Kaniko zapisuje w warstwie bieżące daty, więc przy każdym wydaniu powstaje nowa warstwa
+i serwer pobiera wszystko od nowa. Wtedy (wzór: oba te repozytoria; w szablonie tego nie ma, bo zmienia się tylko
+program):
+
+1. w `Dockerfile` skopiuj duży plik przed programem usługi,
+2. w krokach Kaniko (`release.yaml` i `image-pr.yaml`) ustaw `extra_opts: --reproducible`; szczyt pamięci rośnie
+   o około jedną trzecią,
+3. po kroku `image` dodaj krok `image-date` (`regctl image mod --replace --config-time`): obraz bez dat ma rok 1,
+   a serwery sprzątają nieużywane obrazy według daty; krok `digest` sprawdza, że data jest prawdziwa. `image-date`
+   to szósty krok z sekretem `ghcr_token`.
+
+Pomiar w `cori-discord` (30.12.2026): pobranie obrazu przy wdrożeniu 39 s zamiast 219 s.
+
 Krok `main-order` jest czerwony (do przejrzenia przez człowieka), gdy etykieta obrazu pod `main` nie jest pełnym SHA
 albo gdy git nie umie porównać commitów (kod 128): wolniejszy potok starszego commitu, którego klon nie zna nowszego
 commitu, kończy się więc czerwono. To bezpieczne, bo `main` zostaje bez zmian. `main-revision` jest czerwony przy każdym
