@@ -4,6 +4,7 @@
 
 | Dokument | Zawartość |
 |---|---|
+| [documentation.md](documentation.md) | dokumentacja usług: co, gdzie, co pilnuje zgodności, obowiązkowe diagramy |
 | [rust.md](rust.md) | standard Rusta: zasady, lint, biblioteki, modułowość, testy, kontenery, definicja „gotowe” |
 | [security.md](security.md) | bezpieczeństwo, zgodność (CRA, NIS2, RODO), telemetria, wyjaśnialność, model osób |
 | [deviations.md](deviations.md) | rejestr odstępstw od modelu docelowego z wyzwalaczami powrotu |
