@@ -45,3 +45,5 @@ today=$(date +%Y-%m-%d)
 sed -i "s/RRRR-MM-DD/$today/" "$target/openspec/specs/zycie-procesu/spec.md" "$target/docs/howto/instalacja.md"
 
 echo "Created $target (repository, image and crate cori-$name, requirements $prefix-NNN, scenarios $prefix-NNN.n). Next steps: docs/template.md in PioxolotlCori/standards."
+echo "Before the first pipeline: python templates/ci-clone-key.py PioxolotlCori/cori-$name (clone key) and"
+echo "python templates/ci-setup.py PioxolotlCori/cori-$name (trusted volumes for the cache, time limit, check of the secrets)."

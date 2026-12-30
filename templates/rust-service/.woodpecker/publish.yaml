@@ -1,0 +1,111 @@
+# Release of cori-service-template: moves the tag `main`, which the deployer follows (InfraAutomation
+# tools/deployer/images.py), to the image that `release.yaml` built and scanned in this pipeline. It starts only after
+# all checks of `ci` and the scan are green; a red one leaves `main` untouched. Own clean clone, NO cache volumes
+# (standards: docs/deviations.md, O-18). As few containers as possible: every one costs seconds after a merge.
+labels:
+  pool: cori
+
+when:
+  - event: [push, manual]
+    branch: main
+
+depends_on: [ci, release]
+
+# Full history: the order of releases is judged on it.
+clone:
+  git:
+    image: docker.io/woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+    settings:
+      partial: false
+      depth: 0
+      fetch-target-branch: true
+      # Own read-only deploy key instead of the forge token: that token is replaced every 8 hours and
+      # the old one stops working at once, so a pipeline waiting in the queue could not clone.
+      use-ssh: true
+      ssh-key-private: {from_secret: clone_ssh_key}
+      ssh-host-key: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+variables:
+  # git without a new image: the plugin that has just cloned this workspace (Alpine with git)
+  - &git_image docker.io/woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+  # regclient regctl (Apache-2.0): adds a tag to an image already in the registry, without pulling layers.
+  - &regctl_image ghcr.io/regclient/regctl:v0.12.0-alpine@sha256:9e642a78893563b4c1d067b7bd2b633a49159811558028ac96218519eb211a24
+
+steps:
+  # What the next step needs from git (its image has none): the ancestors of this commit (with itself, first line) and
+  # all commits this clone knows. No credentials: a step has no git access to a private repository.
+  - name: history
+    image: *git_image
+    commands:
+      - |
+        set -eu
+        rm -rf ancestors.list objects.list commits.list
+        git config --global --add safe.directory "$PWD"
+        git rev-list HEAD > ancestors.list
+        git cat-file --batch-all-objects --batch-check="%(objecttype) %(objectname)" > objects.list
+        sed -n 's/^commit //p' objects.list > commits.list
+        [ "$(sed -n 1p ancestors.list)" = "$CI_COMMIT_SHA" ] || { echo "ERROR: the clone is not at $CI_COMMIT_SHA"; exit 1; }
+        grep -qxF "$CI_COMMIT_SHA" commits.list
+
+  # The tag `main` appears only here and only on the digest that was scanned in this pipeline (tag `scanned-...`), with
+  # this commit in its revision label. It never moves backwards or sideways: a re-run of an old pipeline, or a slower
+  # pipeline of an older commit, must not replace a newer release, so the image under `main` has to come from an ancestor
+  # of this commit (or from this commit). A rollback of a release is a revert commit, not a re-run.
+  # Green without a move: `main` comes from a commit that this clone knows and that is not an ancestor.
+  # Red (a person has to look): any registry error (it must never read as "there is no main yet"), no usable revision
+  # label under `main`, or a commit this clone does not know (a slow pipeline of an older commit ends here: safe).
+  # `main` is read again just before the copy: if it moved, the step is red and a re-run settles it (a moment
+  # between that read and the copy remains: the registry has no "move if still X"). The copy moves no layers.
+  - name: tag-main
+    depends_on: [history]
+    image: *regctl_image
+    environment:
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - |
+        set -eu
+        umask 077
+        export REGCTL_CONFIG=/tmp/regctl-config.json
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
+        fail() { echo "ERROR: $1; tag main is not moved"; exit 1; }
+        [ -s ancestors.list ] && [ -s commits.list ] || fail "no history from the step history"
+        test -n "$GHCR_TOKEN"
+        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        repo=ghcr.io/pioxolotlcori/service-template
+        scanned="scanned-$(printf %.12s "$CI_COMMIT_SHA")-$CI_PIPELINE_NUMBER"
+        revision() { regctl image config "$1" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'; }
+        # Prints the commit of the image under `main`, or `none`. The list must show the tag of this pipeline: an empty or
+        # cut list is an error, not "no main".
+        main_revision() {
+          tags="$(regctl tag ls "$repo")" || return 1
+          printf '%s\n' "$tags" | grep -qxF "$scanned" || return 1
+          if ! printf '%s\n' "$tags" | grep -qxF main; then echo none; return 0; fi
+          label="$(revision "$repo:main")" || return 1
+          if [ "$label" = none ]; then echo "'none'"; else printf '%s\n' "$label"; fi # a label is never "no main"
+        }
+
+        d="$(regctl image digest "$repo:$scanned")" || fail "no scanned image of this pipeline ($scanned)"
+        printf '%s\n' "$d" | grep -Eqx 'sha256:[0-9a-f]{64}' || fail "'$d' is not a digest"
+        rev="$(revision "$repo@$d")" || fail "cannot read the scanned image"
+        [ "$rev" = "$CI_COMMIT_SHA" ] || fail "the scanned image has revision label '$rev', not $CI_COMMIT_SHA"
+
+        before="$(main_revision)" || fail "cannot read main from the registry"
+        if [ "$before" = none ]; then
+          echo "no image under main yet"
+        elif ! printf '%s\n' "$before" | grep -Eqx '[0-9a-f]{40}'; then
+          fail "the image under main has no usable revision label ('$before')"
+        elif grep -qxF "$before" ancestors.list; then
+          echo "main is from $before, an ancestor of this commit"
+        elif grep -qxF "$before" commits.list; then
+          echo "main is from $before, which is not an ancestor of $CI_COMMIT_SHA (a newer commit was released, or this is a re-run of an old pipeline): tag main is NOT moved"
+          exit 0
+        else
+          fail "main is from $before, a commit this clone does not know"
+        fi
+
+        now="$(main_revision)" || fail "cannot read main from the registry"
+        [ "$now" = "$before" ] || fail "main changed during this release (was $before, now $now), re-run this pipeline"
+        regctl image copy "$repo@$d" "$repo:main"
+        [ "$(regctl image digest "$repo:main")" = "$d" ] || { echo "ERROR: main is not $d after the copy"; exit 1; }
+        echo "main is now $d"

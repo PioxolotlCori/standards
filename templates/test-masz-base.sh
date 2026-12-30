@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 awk '/^  - name: masz$/ { step = 1; next }
      step && /^  (- name:|#)/ { exit }
      step && /^      - \|$/ { script = 1; next }
-     script { sub(/^        /, ""); print }' "$root/rust-service/.woodpecker.yaml" >"$tmp/step.sh"
+     script { sub(/^        /, ""); print }' "$root/rust-service/.woodpecker/ci.yaml" >"$tmp/step.sh"
 grep -q 'masz check --base' "$tmp/step.sh" || { echo "FAIL: the script of the masz step was not found" >&2; exit 1; }
 
 mkdir "$tmp/bin"

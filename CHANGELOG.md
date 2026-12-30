@@ -4,6 +4,11 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Szablon usługi: potok w czterech plikach `.woodpecker/` zamiast jednego `.woodpecker.yaml`. Kontrole (`ci.yaml`) mają
+  pamięć podręczną kompilacji w wolumenach (limit 4 GB na repo), obraz powstaje i jest skanowany obok testów
+  (`release.yaml`), a `publish.yaml` przestawia etykietę `main` w dwóch krokach zamiast trzech, z tymi samymi
+  zabezpieczeniami. Repo potrzebuje „trusted volumes” (`templates/ci-setup.py`). Istniejącą usługę przenosi
+  `templates/split-pipeline.py`. Test skryptów wydania: `templates/test-release-steps.sh`.
 - Szablon usługi: maszynownia `v0.6.0`. Przyjęcie zmiany wymaga pytania do właściciela o najważniejsze założenia i podglądu
   wyglądu po pierwszym kroku, a notatka recenzji mówi, co znaleziono.
 - **Wydanie `v0.2.0`**; nowe repozytoria startują z tą wersją w `.masz/wersje.toml`.

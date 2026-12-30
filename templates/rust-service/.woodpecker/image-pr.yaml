@@ -1,0 +1,54 @@
+# Pull request that changes the image recipe: the image is built (not pushed, no secrets), so a broken image never
+# reaches main. Own clean clone and no cache volumes, like release.yaml. The check results come from the `ci` workflow.
+labels:
+  pool: cori
+
+when:
+  - event: pull_request
+    path: [Dockerfile, .dockerignore, .woodpecker/**, rust-toolchain.toml]
+
+depends_on: [ci]
+
+# Own clean clone of this workflow (Woodpecker gives every workflow its own workspace).
+clone:
+  git:
+    image: docker.io/woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+    settings:
+      partial: false
+      depth: 0
+      fetch-target-branch: true
+      # Own read-only deploy key instead of the forge token: that token is replaced every 8 hours and
+      # the old one stops working at once, so a pipeline waiting in the queue could not clone.
+      use-ssh: true
+      ssh-key-private: {from_secret: clone_ssh_key}
+      ssh-host-key: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+variables:
+  - &rust_image docker.io/library/rust:1.100.1-trixie@sha256:a3425cc9e3be1e8aca3742fa9d3e149779c8c53f444da067f6747d5d0d6af882
+  - &kaniko_image docker.io/woodpeckerci/plugin-kaniko:2.3.5@sha256:a481d1dbf661af90b6781735438a35c7b03a9d20510a8b4e5aa16166ea609e0b
+
+steps:
+  # Release binary for the image, compiled once in CI (not inside Kaniko), from zero: no volumes, target outside the
+  # workspace (so it never lands in the Kaniko context).
+  - name: build
+    image: *rust_image
+    environment:
+      CARGO_TARGET_DIR: /tmp/target
+    commands:
+      - curl -fsSL -o /tmp/auditable.tar.xz https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz
+      - echo "6de0005fc0d414551da45d679bca258565d521ff8ee51c9da10ceed6b957a033  /tmp/auditable.tar.xz" | sha256sum -c -
+      - tar -xJf /tmp/auditable.tar.xz -C /usr/local/cargo/bin --strip-components=1 cargo-auditable-x86_64-unknown-linux-musl/cargo-auditable
+      - cargo auditable build --release --locked
+      - mkdir -p dist && cp /tmp/target/release/cori-service-template dist/
+
+  - name: image-build
+    depends_on: [build]
+    image: *kaniko_image
+    settings:
+      dry-run: true
+      repo: pioxolotlcori/service-template
+      dockerfile: Dockerfile
+      context: .
+      build_args:
+        - REVISION=${CI_COMMIT_SHA}
+        - BINARY_FROM=prebuilt
