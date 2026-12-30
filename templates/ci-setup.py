@@ -35,7 +35,7 @@ def in_place(repo):
 
 def main():
     names = [arg for arg in sys.argv[1:] if not arg.startswith("--")]
-    if len(names) != 1:
+    if len(names) != 1 or {arg for arg in sys.argv[1:] if arg.startswith("--")} - {"--check"}:
         sys.exit(__doc__)
     repo = call("GET", f"/repos/lookup/{names[0]}")
     if not in_place(repo) and "--check" not in sys.argv:

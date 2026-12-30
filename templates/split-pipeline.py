@@ -77,7 +77,10 @@ def main():
     # own lines of `check`: variables and the commands before the first command of the template
     lines = [line for line in old_steps["check"].splitlines() if line not in base_steps["check"].splitlines()]
     env = [line for line in lines if re.match(r"      [A-Z_]+: ", line)]
-    commands = [line for line in lines if re.match(r"      (- |#)", line)]
+    # only what stood before the first command of the template: anything later may compile, and in the new `check` this
+    # place is before the lock and the cleaning of the shared volume, so such a line goes to a person (TODO)
+    first = old_steps["check"].split("      - rustup component add", 1)[0].splitlines()
+    commands = [line for line in lines if re.match(r"      (- |#)", line) and line in first]
     if env:
         ci = place(ci, "      CARGO_TARGET_DIR: /cache/target\n", "\n".join(env) + "\n")
     if commands:

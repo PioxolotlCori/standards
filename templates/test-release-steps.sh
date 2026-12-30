@@ -57,7 +57,7 @@ file() { # <reference>; prints the file with the digest or the image
 echo "$1 $2" >>"$REG/log"
 [ "${REG_FAIL:-}" != "$1 $2" ] || { echo "stub: registry error" >&2; exit 1; }
 case "$1 $2" in
-"registry login") [ "$(cat)" = registry-key ] ;;
+"registry login") [ "$(cat)" = registry-key ] && : >"$REGCTL_CONFIG" ;;
 "tag ls") if [ -e "$REG/cut-list" ]; then cat "$REG/cut-list"; else ls "$REG/tags"; fi ;;
 "image digest") cat "$REG/tags/${3##*:}" ;;
 "image config")

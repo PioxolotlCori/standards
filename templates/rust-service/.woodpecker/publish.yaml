@@ -54,8 +54,8 @@ steps:
   # Green without a move: `main` comes from a commit that this clone knows and that is not an ancestor.
   # Red (a person has to look): any registry error (it must never read as "there is no main yet"), no usable revision
   # label under `main`, or a commit this clone does not know (a slow pipeline of an older commit ends here: safe).
-  # `main` is read again just before the copy: if it moved, the step is red and a re-run settles it (a few milliseconds
-  # between that read and the copy remain: the registry has no "move if still X"). The copy moves no layers.
+  # `main` is read again just before the copy: if it moved, the step is red and a re-run settles it (a moment
+  # between that read and the copy remains: the registry has no "move if still X"). The copy moves no layers.
   - name: tag-main
     depends_on: [history]
     image: *regctl_image
