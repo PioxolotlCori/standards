@@ -118,6 +118,10 @@ program):
    a serwery sprzątają nieużywane obrazy według daty; krok `digest` sprawdza, że data jest prawdziwa. `image-date`
    to szósty krok z sekretem `ghcr_token`.
 
+**Nie rób tego w usłudze, która podaje pliki z obrazu i liczy `ETag` albo `Last-Modified` z daty pliku** (tak działa
+`ServeFile`/`ServeDir` z `tower-http`, u nas `cori-tourism`): wszystkie pliki mają wtedy tę samą datę, więc przeglądarka
+uzna starą stronę za aktualną. `cori-learning` liczy `ETag` z treści, więc może.
+
 Pomiar w `cori-discord` (30.12.2026): pobranie obrazu przy wdrożeniu 39 s zamiast 219 s.
 
 Krok `main-order` jest czerwony (do przejrzenia przez człowieka), gdy etykieta obrazu pod `main` nie jest pełnym SHA
