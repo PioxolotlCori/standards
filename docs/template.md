@@ -58,7 +58,7 @@ dopisuj, zmień nazwę. Nazwy stacków i jednostek sprawdza osobno CI InfraAutom
    `openspec/config.yaml`; wymagania `SVC-001`-`SVC-003` (życie procesu) z szablonu zostają, własne zdolności usługi
    powstają zmianami OpenSpec (proces maszynowni). Uzupełnij też oba diagramy w `docs/arch.md` (składniki i typowy
    przepływ) według [documentation.md](documentation.md): diagramy z szablonu opisują tylko pustą usługę, a każde
-   połączenie z `service.app.yaml` ma być na diagramie. Krok `masz` w potoku pobiera maszynownię z GitHuba; dopóki repo
+   połączenie z `service.app.yaml` ma być na diagramie (pilnuje `masz check`, reguła L7). Krok `masz` w potoku pobiera maszynownię z GitHuba; dopóki repo
    maszynowni jest prywatne, ten krok nie przejdzie (decyzja: publiczne repo albo token tylko do odczytu).
 6. **Kontrole lokalne** z `README.md` nowego repo, potem gałąź, PR i zielony potok.
 7. **Sekret `ghcr_token`** jest potrzebny dopiero potokowi na `main` (wypchnięcie obrazu). Jeden sekret

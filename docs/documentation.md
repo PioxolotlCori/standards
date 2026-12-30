@@ -25,7 +25,7 @@ w CI sprawdza tylko formę Markdown, nie treść, odnośniki ani składnię diag
 | Co | Gdzie | Pilnuje zgodności |
 |---|---|---|
 | po co jest usługa, polecenia, rozwój | `README.md` | nic |
-| składniki, przepływ, granice | `docs/arch.md` | nic (treść i diagramy); `masz check` L1 tylko dopuszcza ścieżkę |
+| składniki, przepływ, granice | `docs/arch.md` | `masz check` L7, gdy włączona: są oba diagramy i każde połączenie z `service.app.yaml`; rysowania i prawdziwości nic ([Egzekwowanie](#egzekwowanie)) |
 | mapa danych (każda kolumna) | `docs/baza.md`, gdy jest baza | test `tests/docs.rs`: kolumny z `CREATE TABLE` mają wiersz (`ALTER TABLE` nie widzi; opisów nie sprawdza) |
 | instalacja i czynności krok po kroku | `docs/howto/` | nic |
 | decyzje z odrzuconymi wariantami | `docs/adr/` (MADR) | `masz check` L6: nazwa, numer, status; treść nic |
@@ -34,7 +34,7 @@ w CI sprawdza tylko formę Markdown, nie treść, odnośniki ani składnię diag
 | co dalej | `docs/roadmapa.md` | nic |
 | co usługa ma robić: wymagania i scenariusze | `openspec/specs/` | `masz check` (układ, identyfikatory, test do każdego scenariusza i jego wynik) i test `tests/docs.rs` |
 | API HTTP | OpenAPI wytwarzane z kodu | w szablonie nic (nie ma HTTP); usługa z API dodaje test porównujący plik z kodem (wzór: `kernel`) |
-| połączenia usługi | `service.app.yaml` | CI usługi nic; schemat sprawdza ręcznie `check_services.py --app` z InfraAutomation; [Atlas](https://atlas-cori.maszlanka.pl:8443/mapa) pokazuje problemy po fakcie |
+| połączenia usługi | `service.app.yaml` | zgodności z kodem nic (`masz check` L7 pilnuje tylko, że są na diagramie); schemat sprawdza ręcznie `check_services.py --app` z InfraAutomation; [Atlas](https://atlas-cori.maszlanka.pl:8443/mapa) pokazuje problemy po fakcie |
 | historia zmian | `CHANGELOG.md` | nic (składa go `git-cliff` z commitów) |
 
 Dlaczego tak:
@@ -68,6 +68,10 @@ Zasady:
 
 - **Każde połączenie z `service.app.yaml` jest na diagramie składników.** Węzeł drugiego końca ma w nazwie to, co stoi
   w `to` (albo `from`), np. `cori-postgres`; obok może stać nazwa zwykłymi słowami.
+- **Połączenie przez pośrednika:** węzeł nazywa cel i pośrednika, np. „kalendarz z usługi home, przez traefik”.
+- **Połączenia domyślnie wyłączone** też są na diagramie, a pod nim stoi zdanie, które z nich są wyłączone.
+- **Czytelność na telefonie:** krótkie etykiety; `flowchart LR` tylko do około 4 warstw, przy dłuższym łańcuchu `TD`;
+  bez strzałek wstecz.
 - Najwyżej około 15 węzłów; większy obraz dzieli się na osobne diagramy.
 - Nazwy zrozumiałe dla człowieka spoza kodu („sprawdzanie terminów”, nie `OverdueTask`); strzałki opisane, gdy nie
   wiadomo, co nimi płynie.
@@ -87,6 +91,28 @@ z własnego wyboru: nasza usługa to zwykle jeden proces z bazą, więc diagram 
 między usługami rysuje już Atlas z `service.app.yaml`. Dowodu, że to się sprawdzi, nie mamy; utrzymanie ręczne to
 ryzyko, które zmniejsza mała liczba węzłów.
 
+### Dozwolony wycinek składni
+
+Ten sam wycinek czyta `masz check` i ma go rysować własny czytnik w Atlasie, więc w `flowchart` używamy tylko:
+
+- `flowchart LR` albo `flowchart TD`,
+- węzły `id["tekst"]` i `id[("tekst")]` (baza albo plik),
+- strzałki `-->`, `-->|"opis"|` i `<-->`,
+- ramki `subgraph id["tytuł"]` … `end`.
+
+W `## Przepływ` może też być `sequenceDiagram`.
+
+### Narysuj przed commitem
+
+GitHub pokazuje błąd składni dopiero po wypchnięciu. Lokalnie (Linux albo WSL, w katalogu repo) obrazki powstają
+w katalogu tymczasowym; obejrzyj je:
+
+```bash
+d=$(mktemp -d) && cp docs/arch.md "$d/" &&
+  podman run --rm -u root -v "$d:/data" docker.io/minlag/mermaid-cli -i /data/arch.md -o /data/out.md -e png &&
+  ls "$d"
+```
+
 ## Czego nie używamy i dlaczego
 
 | Narzędzie | Czym jest | Dlaczego nie teraz |
@@ -100,14 +126,30 @@ ryzyko, które zmniejsza mała liczba węzłów.
 
 ## Egzekwowanie
 
-**Reguły jeszcze nie ma.** Następnym krokiem jest reguła w `masz check` (repo `maszynownia`): brak któregoś diagramu albo
-połączenia z `service.app.yaml` na diagramie zatrzyma scalenie. Istniejące braki trafią na listę, która może tylko
-maleć.
+Pilnuje reguła L7 w `masz check`
+([maszynownia od v0.5.0](https://github.com/PioxolotlCori/maszynownia/blob/v0.5.0/docs/adr/0002-reguly-masz-check.md)).
+Działa tylko w repo z `[architecture] enabled = true` w `.masz/config.toml`; nowa usługa z szablonu ma ją włączoną.
+Repo bez `.masz` nic nie pilnuje.
 
-Do tego czasu recenzująca zmianę sprawdza ręcznie:
+L7 **sprawdza**:
 
-1. `docs/arch.md` ma oba diagramy w sekcjach `## Składniki` i `## Przepływ` i GitHub je rysuje (bez błędu składni).
-2. Każde połączenie z `service.app.yaml` jest na diagramie składników.
-3. Zmiana, która dodaje, usuwa albo przestawia część programu lub połączenie, zmienia też diagram.
-4. Diagram ma najwyżej około 15 węzłów i da się go zrozumieć bez czytania kodu.
-5. Pozostałe pliki z tabeli z wpisem „nic”, których dotyczy zmiana, są poprawione w tym samym PR.
+- jest `docs/arch.md`, w `## Składniki` co najmniej jeden `flowchart` (albo `graph`) z węzłem, a w `## Przepływ`
+  `flowchart` z węzłem albo `sequenceDiagram` z treścią;
+- każdy koniec połączenia z `connections` w `service.app.yaml` jest jako całe słowo w etykiecie węzła albo ramki
+  diagramu składników (opisy strzałek się nie liczą);
+- diagram, którego nie umie przeczytać (nieznany typ albo składnia, niezamknięta ramka), oblewa jako `UNMEASURED`;
+  więcej niż 15 węzłów to tylko uwaga.
+
+L7 **nie sprawdza**:
+
+- czy diagram da się narysować: czyta wycinek składni własnym czytnikiem, nie przez Mermaid;
+- czy diagram jest prawdziwy: brakującą część programu, złą strzałkę i usunięte już połączenie przepuści.
+
+Repo, które włącza regułę z brakami, może je zapisać na listę w `.masz/baseline.json`, która może tylko maleć.
+
+Recenzująca zmianę sprawdza więc dalej:
+
+1. Oba diagramy się rysują (polecenie wyżej albo podgląd na GitHubie) i da się je zrozumieć bez czytania kodu.
+2. Zmiana, która dodaje, usuwa albo przestawia część programu lub połączenie, zmienia też diagram, a diagram zgadza się
+   z kodem.
+3. Pozostałe pliki z tabeli z wpisem „nic”, których dotyczy zmiana, są poprawione w tym samym PR.

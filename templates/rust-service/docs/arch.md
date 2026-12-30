@@ -3,7 +3,8 @@
 [← Dokumentacja](README.md)
 
 Dwa diagramy poniżej są obowiązkowe (standard: `docs/documentation.md` w `PioxolotlCori/standards`); popraw je
-razem z kodem.
+razem z kodem. `masz check` (reguła L7) oblewa, gdy któregoś brakuje albo połączenia z `service.app.yaml` nie ma na
+diagramie składników.
 
 ## Składniki
 
