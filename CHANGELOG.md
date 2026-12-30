@@ -4,6 +4,8 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Szablon usługi: maszynownia `v0.6.0`. Przyjęcie zmiany wymaga pytania do właściciela o najważniejsze założenia i podglądu
+  wyglądu po pierwszym kroku, a notatka recenzji mówi, co znaleziono.
 - **Wydanie `v0.2.0`**; nowe repozytoria startują z tą wersją w `.masz/wersje.toml`.
 - Szablon usługi: CI pobiera kod przez SSH własnym kluczem repozytorium, tylko do odczytu (sekret `clone_ssh_key`), a nie
   tokenem GitHuba, który odnawia się co 8 godzin. Klucz zakłada `templates/ci-clone-key.py`; istniejąca usługa potrzebuje
