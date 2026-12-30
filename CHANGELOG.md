@@ -4,6 +4,9 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Szablon usługi: wydanie nie pada od chwilowego błędu rejestru obrazów. Kroki `digest` i `scanned` ponawiają rozmowę z
+  rejestrem jak `publish.yaml`, a skan ponawia tylko nieudane pobranie obrazu; znaleziona podatność i nieznany błąd
+  zatrzymują wydanie od razu. Istniejące usługi przenoszą to przy kolejnych zmianach.
 - Licznik użycia (`docs/usage.md`): nie liczymy logowania ani komend administracyjnych; w usłudze z bazą zapis ma limit
   czasu i idzie najwyżej jeden naraz.
 - Licznik użycia funkcji: nowy rozdział `docs/usage.md`, moduł `usage` w szablonie usługi (zamknięta lista funkcji,
