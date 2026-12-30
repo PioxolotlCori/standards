@@ -122,7 +122,8 @@ program):
 `ServeFile`/`ServeDir` z `tower-http`, u nas `cori-tourism`): wszystkie pliki mają wtedy tę samą datę, więc przeglądarka
 uzna starą stronę za aktualną. `cori-learning` liczy `ETag` z treści, więc może.
 
-Pomiar w `cori-discord` (30.12.2026): pobranie obrazu przy wdrożeniu 39 s zamiast 219 s.
+Pomiar w `cori-discord` (30.12.2026): pobranie samej zmiany 39 s, pobranie całości tego samego dnia 85 s przy spokojnym
+dysku i 219 s przy zajętym.
 
 Krok `main-order` jest czerwony (do przejrzenia przez człowieka), gdy etykieta obrazu pod `main` nie jest pełnym SHA
 albo gdy git nie umie porównać commitów (kod 128): wolniejszy potok starszego commitu, którego klon nie zna nowszego
