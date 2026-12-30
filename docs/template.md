@@ -50,6 +50,11 @@ dopisuj, zmień nazwę. Nazwy stacków i jednostek sprawdza osobno CI InfraAutom
 3. **Włączenie w Woodpeckerze przez API** (token konta `PioxolotlCori` w `~/.config/cori/woodpecker-token`):
    `POST /api/repos?forge_remote_id=<id repo z gh api>`, potem `PATCH /api/repos/<id>` z `{"timeout": 60}`
    (domyślne 30 min nie wystarcza na pełny potok z obrazem na `nas-vm`). Klikanie w panelu nie jest potrzebne.
+   Potem klucz do pobierania kodu: `python templates/ci-clone-key.py PioxolotlCori/cori-<nazwa>`. Skrypt losuje klucz SSH
+   tylko do odczytu tego repo, dodaje go na GitHubie (deploy key) i zapisuje w Woodpeckerze jako sekret `clone_ssh_key`.
+   Bez niego krok klonowania jest czerwony. Powód: token GitHuba w Woodpeckerze odnawia się co 8 godzin i stary od razu
+   przestaje działać, więc potok czekający w kolejce nie mógł pobrać kodu. Wymiana klucza: usuń sekret i deploy key,
+   uruchom skrypt ponownie.
 4. **Kod z szablonu:** `templates/new-service.sh <nazwa> <PREFIKS> <katalog>`, np.
    `new-service.sh scheduler HRM ../cori-scheduler` (przedrostek `cori-` w `<nazwa>` się nie podwaja).
    Skrypt kopiuje cały szablon (także `openspec/`, `.masz/`, `.config/`) i podmienia nazwę crate'a, obrazu i repo
