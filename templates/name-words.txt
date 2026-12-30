@@ -1,7 +1,9 @@
 # Words allowed in the name of a new repository (templates/new-service.sh), one per line. Names are English (Piotrek's
 # decision, 2026-12-28; docs/template.md). Add only an English word or a proper name, in a PR. Never a Polish word.
 alerts
+android
 atlas
+chat
 check
 chores
 churn

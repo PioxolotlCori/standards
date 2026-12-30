@@ -2,7 +2,7 @@
 
 [← Dokumentacja](README.md)
 
-Stan na: 2026-12-30. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
+Stan na: 2026-12-31. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
 kompilowalnym crate'em `cori-service-template`. CI tego repo zakłada z niego usługę skryptem i przepuszcza ją przez
 format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
 (`PioxolotlCori/discord`); sprawdzony na repo próbnym `PioxolotlCori/template-trial`.
@@ -80,19 +80,34 @@ dopisuj, zmień nazwę. Nazwy stacków i jednostek sprawdza osobno CI InfraAutom
    przyrostka znaczy, że deployer nie ma klucza właściciela obrazu; z przyrostkiem, że token wygasł albo nie ma zakresu
    `read:packages` (InfraAutomation, `docs/deployer.md`, „Obrazy z rejestru”). Obraz innego właściciela wymaga osobnej
    pary sekretów i dwóch linii w `compose.yaml` deployera.
-9. **Webhook `status` do deployera**, gdy usługa ma wpis `images` w `deployer.yaml` InfraAutomation (wdrożenie obrazu):
-   zielone CI na `main` wdraża od razu, bez czekania na polling deployera (do godziny). Deployer nie sprawdza podpisu
-   `status` i nie czyta treści (to tylko sygnał „sprawdź rejestr”), ale sekret musi być ustawiony, bo bez nagłówka
-   podpisu Traefik zwraca 404; sekret jest losowy i nigdzie nie zapisany:
+9. **Webhooki na GitHubie: do Atlasa i do deployera.** Zakłada je jedno polecenie (Cori, `gh` zalogowane na konto
+   z prawami administratora repo). Uruchom w Git Bash z klonu `standards`; wartość sekretu Atlasa Cori podaje z sops
+   prosto na standardowe wejście:
 
    ```sh
-   gh api -X POST repos/PioxolotlCori/cori-<nazwa>/hooks -f name=web -F active=true -f 'events[]=status' \
-     -f config[url]=https://deploy.maszlanka.pl/hooks/github -f config[content_type]=json \
-     -f "config[secret]=$(python -c 'import secrets; print(secrets.token_hex(32))')"
+   sops -d --extract '["CORI_ATLAS_WEBHOOK_SECRET"]' <InfraAutomation>/hosts/homelab-nas/secrets/cori-atlas.sops.yaml |
+     python templates/hooks-setup.py PioxolotlCori/cori-<nazwa>
    ```
 
-   Sprawdzenie: w `gh api repos/PioxolotlCori/cori-<nazwa>/hooks/<id>/deliveries` zdarzenia `status` mają kod 202
-   (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi sekretem; to oczekiwane).
+   - **Atlas** (`push` na `https://deploy.maszlanka.pl/hooks/atlas-repos`): dostaje go każde repo usługi. Po
+     wypchnięciu na główną gałąź Atlas od razu pobiera opis usługi. Sekret podpisu jest ten sam we wszystkich repo;
+     nie podawaj go jako argumentu, zmiennej wpisanej w poleceniu ani pliku.
+   - **Deployer** (`status` na `https://deploy.maszlanka.pl/hooks/github`): potrzebny, gdy usługa ma wpis `images`
+     w `deployer.yaml` InfraAutomation (wdrożenie obrazu): zielone CI na `main` wdraża od razu, bez czekania na polling
+     deployera (do godziny). Deployer nie sprawdza podpisu `status` i nie czyta treści (to tylko sygnał „sprawdź
+     rejestr”), ale sekret musi być ustawiony, bo bez nagłówka podpisu Traefik zwraca 404; skrypt go losuje i nigdzie
+     nie zapisuje. Repo bez takiego wpisu: dodaj `--atlas-only`.
+
+   Skrypt zakłada tylko brakujące, a wyłączony, z innym zdarzeniem, formatem, bez sprawdzania certyfikatu albo bez
+   sekretu poprawia. Dubla nie tworzy; gdy jest ich już kilka pod jednym adresem, zgłasza to i nic przy nich nie
+   zmienia (usuń ręcznie). Istniejącego sekretu nie porówna (GitHub go nie oddaje) ani nie podmieni: po wymianie
+   sekretu usuń webhook i uruchom skrypt ponownie. Nie listuj webhooków przez `gh api .../hooks` na ekran: adres
+   webhooka CI zawiera token.
+
+   Sprawdzenie: to samo polecenie z `--check` (nie czyta wejścia) kończy się kodem 0. Dostarczenia:
+   `gh api repos/PioxolotlCori/cori-<nazwa>/hooks/<id>/deliveries --jq '.[] | "\(.event) \(.status_code)"'`, `<id>` wypisuje
+   skrypt. Deployer: zdarzenia `status` mają kod 202 (`ping` dostaje 401, bo jest podpisany nieznanym deployerowi
+   sekretem; to oczekiwane). Atlas: `push` ma kod z grupy 2xx; 401 znaczy zły sekret.
 
 ## Kolejność tagów obrazu wydania
 
