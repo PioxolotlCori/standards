@@ -4,6 +4,7 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Rejestr odstępstw: wpis o stronie `cori-swm` (O-29), a w O-20 informacja, że testy w przeglądarce ma już pierwsza usługa.
 - Szablon usługi: potok w czterech plikach `.woodpecker/` zamiast jednego `.woodpecker.yaml`. Kontrole (`ci.yaml`) mają
   pamięć podręczną kompilacji w wolumenach (limit 4 GB na repo), obraz powstaje i jest skanowany obok testów
   (`release.yaml`), a `publish.yaml` przestawia etykietę `main` w dwóch krokach zamiast trzech, z tymi samymi
