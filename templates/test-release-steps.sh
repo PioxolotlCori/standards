@@ -32,6 +32,10 @@ for script in scanned history tag-main; do
     # Woodpecker replaces ${NAME} in the file before any shell sees it, and an unknown name becomes nothing
     if grep -n '\${' "$tmp/$script.sh"; then die "$script: \${...} is replaced by Woodpecker, use \$NAME"; fi
 done
+# every call to the registry has a time limit: a stalled connection must not hold a release
+if sed 's/^ *#.*//' "$tmp/tag-main.sh" | grep 'regctl ' | grep -v 'timeout [0-9]* regctl '; then
+    die "tag-main: a call of regctl without a time limit"
+fi
 ok "the scripts of the steps were found"
 
 # ---- what the files must keep
@@ -236,9 +240,13 @@ ok "tag-main: main moved between two attempts of the copy: red, the newer releas
 registry "$b"
 echo 9 >"$REG/fail-image-copy"
 if tag_main; then die "copy never works: the step passed"; fi
-grep -q 'cannot copy the image' "$tmp/out" && main_is 2 || die "copy never works: wrong result"
+grep -q 'after the copy' "$tmp/out" && main_is 2 || die "copy never works: wrong result"
 [ "$(cat "$REG/fail-image-copy")" = 6 ] || die "copy never works: not three attempts"
 ok "tag-main: the copy fails three times: red, main stays"
+registry "$b"
+echo 3 >"$REG/fail-image-copy"
+: >"$REG/copy-arrives"
+moved "every copy was cut, but the registry had it"
 registry "$b"
 rm "$p/ancestors.list"
 red "no history" "no history"

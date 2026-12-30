@@ -125,8 +125,8 @@ steps:
           fi
           if timeout 60 regctl image copy "$repo@$d" "$repo:main"; then break; fi
           echo "registry: copy attempt $attempt failed"
-          [ "$attempt" != 3 ] || fail "cannot copy the image"
-          sleep 5
+          [ "$attempt" = 3 ] || sleep 5
         done
+        # The registry decides, not the exit code of the last copy: a copy that was cut may still have arrived.
         [ "$(read_registry image digest "$repo:main")" = "$d" ] || { echo "ERROR: main is not $d after the copy"; exit 1; }
         echo "main is now $d"
