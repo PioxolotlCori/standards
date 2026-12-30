@@ -18,6 +18,7 @@ newsroom
 reports
 scheduler
 service
+swm
 tasks
 template
 tourism
