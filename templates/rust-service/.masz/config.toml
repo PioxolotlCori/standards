@@ -19,3 +19,8 @@ junit = "required"
 [repo]
 # `masz check --base` without a value diffs against origin/<default_branch>.
 default_branch = "main"
+
+[architecture]
+# L7: docs/arch.md has a components diagram and a flow diagram, and every connection of service.app.yaml is on the
+# former (maszynownia ADR 0002).
+enabled = true

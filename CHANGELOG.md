@@ -4,6 +4,10 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Dokumentacja: `docs/documentation.md` mówi, że diagramy pilnuje reguła L7 (`masz check` od maszynowni v0.5.0), co
+  sprawdza, a czego nie; dochodzą: dozwolony wycinek składni, połączenia przez pośrednika i domyślnie wyłączone,
+  czytelność na telefonie i polecenie do narysowania diagramów.
+- Szablon usługi: maszynownia `v0.5.0` i włączona reguła L7 (`[architecture]` w `.masz/config.toml`).
 - Dokumentacja: nowa strona `docs/documentation.md` (standard dokumentacji usług: co i gdzie, co pilnuje zgodności,
   zasady diagramów). Reguły w `masz check`, która by je wymuszała, jeszcze nie ma.
 - Szablon usługi: `docs/arch.md` ma dwa obowiązkowe diagramy Mermaid (składniki i przepływ).
