@@ -4,6 +4,10 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- **Wydanie `v0.2.0`**; nowe repozytoria startują z tą wersją w `.masz/wersje.toml`.
+- Szablon usługi: CI pobiera kod przez SSH własnym kluczem repozytorium, tylko do odczytu (sekret `clone_ssh_key`), a nie
+  tokenem GitHuba, który odnawia się co 8 godzin. Klucz zakłada `templates/ci-clone-key.py`; istniejąca usługa potrzebuje
+  go przed przeniesieniem tej zmiany.
 - Dokumentacja: `docs/template.md` mówi, jak zrobić obraz z dużym, niezmiennym plikiem, żeby serwer nie pobierał go
   przy każdym wydaniu.
 - Dokumentacja: `docs/documentation.md` ma dwie zasady połączeń w `service.app.yaml`: `to` i `from` to usługa na drugim
