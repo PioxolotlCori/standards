@@ -17,6 +17,8 @@ strona, trasa API, komenda, polecenie bota.
 | ta sama funkcja z dwóch wejść to dwie nazwy (strona i API) | prośba odrzucona: brak uprawnień, zły token, powtórka |
 | | zadania z zegara i sprzątanie wewnątrz usługi |
 | | samo polecenie `usage` |
+| | logowanie i wylogowanie |
+| | komendy administracyjne (np. dodanie osoby, wymiana tokenu, lista osób) |
 
 Licznik trzyma nazwę funkcji, liczbę, czas ostatniego użycia i początek liczenia. **Nigdy kto użył i nigdy treść.**
 
@@ -40,6 +42,12 @@ w nich nie ma. Zapis robi sama usługa w chwili użycia; nic jej nie odpytuje.
 
 Błąd zapisu nie psuje funkcji: trafia do logu (`usage.record_failed`) i tyle. W usłudze z bazą zapis idzie w tle, żeby
 wolna baza nie opóźniała odpowiedzi.
+
+W usłudze z bazą zapis licznika **ma limit czasu (najwyżej 5 s, razem z czekaniem na połączenie) i najwyżej jeden
+zapis idzie naraz**, żeby zawieszona tabela licznika nie zajęła puli połączeń. Limit ustaw także po stronie serwera
+(`SET LOCAL statement_timeout`), krótszy niż po stronie usługi: samo porzucenie zapytania przez klienta zostawia
+połączenie czekające na blokadę. Użycie, którego nie dało się zapisać, przepada i trafia do logu
+(`usage.record_failed`).
 
 ## Jak dołożyć do usługi
 

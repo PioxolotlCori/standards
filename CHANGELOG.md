@@ -4,6 +4,8 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Licznik użycia (`docs/usage.md`): nie liczymy logowania ani komend administracyjnych; w usłudze z bazą zapis ma limit
+  czasu i idzie najwyżej jeden naraz.
 - Licznik użycia funkcji: nowy rozdział `docs/usage.md`, moduł `usage` w szablonie usługi (zamknięta lista funkcji,
   magazyn w pliku dla usług bez bazy, lista nieużywanych od 90 dni) ze specyfikacją `licznik-uzycia` i testami, punkt
   w definicji „gotowe”. Istniejące usługi dokładają go przy kolejnych zmianach.
