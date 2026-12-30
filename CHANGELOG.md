@@ -4,6 +4,8 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Dokumentacja: `docs/documentation.md` ma dwie zasady połączeń w `service.app.yaml`: `to` i `from` to usługa na drugim
+  końcu (nie pośrednik), a połączenie opisuje strona, która je otwiera.
 - Dokumentacja: `docs/documentation.md` mówi, że diagramy pilnuje reguła L7 (`masz check` od maszynowni v0.5.0), co
   sprawdza, a czego nie; dochodzą: dozwolony wycinek składni, połączenia przez pośrednika i domyślnie wyłączone,
   czytelność na telefonie i polecenie do narysowania diagramów.

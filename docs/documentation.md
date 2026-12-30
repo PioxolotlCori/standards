@@ -53,6 +53,13 @@ Dlaczego tak:
   dokumentacja architektury i kod nie były zgodne, a 70-90% niezgodności wynikało z braków w dokumentacji, nie w kodzie.
   To mała próba i stare badanie; nie pokazuje, że nasze reguły to naprawią.
 
+## Połączenia w `service.app.yaml`
+
+- **`to` i `from` to usługa na drugim końcu, nie pośrednik.** Gdy ruch idzie przez Traefika (albo inny pośrednik),
+  wpisz usługę docelową, a w `purpose` „przez Traefika”.
+- **Jedno połączenie opisuje jedna strona: ta, która je otwiera.** Strona przyjmująca wpisuje je u siebie (`from`) tylko
+  wtedy, gdy dzwoniący nie ma własnego `service.app.yaml` (np. Home Assistant, komputer w domu).
+
 ## Diagramy
 
 Diagramy to [Mermaid](https://mermaid.js.org/intro/) w Markdownie: tekst w repo, widoczny w diffie, który
