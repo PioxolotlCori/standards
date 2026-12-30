@@ -170,9 +170,11 @@ każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, tak
 `cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
 `CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Potoki PR-ów (także gałęzie tego samego repo, np.
 Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do tych wolumenów, więc repo z wolumenami **musi
-rozdzielić potok na dwa workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`) i
-`release.yaml` (tylko `push` i `manual` na `main`, `depends_on: [ci]`, kroki `build`, `image`, `digest`,
-`image-scan-and-sbom`, `main-revision`, `main-order`, `tag-main`, bez żadnych wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`). Każdy workflow ma własny,
+rozdzielić potok na trzy workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`),
+`release.yaml` (tylko `push` i `manual` na `main`, rusza od razu obok kontroli, kroki `build` i `image`, bez żadnych
+wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`; daje tylko etykietę `sha-<commit>`) i
+`publish.yaml` (`depends_on: [ci, release]`, kroki `digest`, `image-scan-and-sbom`, `main-revision`, `main-order`,
+`tag-main`, bez wolumenów; tylko on przesuwa etykietę `main`, za którą idzie automat wdrożeń). Każdy workflow ma własny,
 czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
 usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo
 O-18). Zaufane wolumeny to osobne ryzyko: potok PR-a może zamontować dowolną ścieżkę agenta (`nas-vm`, `pioxokomp`).
