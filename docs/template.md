@@ -132,6 +132,8 @@ wskazuje X”. Cofnięcie wydania to commit odwracający zmianę, nie ponowienie
 Sekret `ghcr_token` jest w pięciu krokach: `image`, `digest`, `image-scan-and-sbom`, `scanned` i `tag-main`; kroki regctl
 logują się do pliku istniejącego tylko na czas kroku (`umask 077`, `trap ... EXIT`). Nowa etykieta dochodzi bez wypychania
 warstw. Test skryptów `scanned`, `history` i `tag-main` z podstawionym rejestrem: `templates/test-release-steps.sh`.
+Rozmowę z rejestrem `tag-main` ponawia do trzech razy z limitem czasu, a `main` czyta przed każdą próbą kopii. Pobrania kodu
+wtyczka git nie ponawia: gdy padnie na sieci, uruchom potok jeszcze raz.
 
 **Duży plik w obrazie, który się nie zmienia** (program Claude 320 MB w `cori-discord`, ONNX Runtime 30 MB
 w `cori-kernel`): zwykły Kaniko zapisuje w warstwie bieżące daty, więc przy każdym wydaniu powstaje nowa warstwa
