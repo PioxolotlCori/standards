@@ -23,7 +23,8 @@ steps:
     depends_on: []
     image: docker.io/woodpeckerci/woodpecker-cli:v3.21.0-alpine@sha256:3206c2a7cdaacb25dea097cf0de0524756e5bd3754c69769244910e2215fdca2   # the plain image has no shell for commands
     commands:
-      - woodpecker-cli lint .woodpecker.yaml templates/rust-service/.woodpecker.yaml
+      - woodpecker-cli lint .woodpecker.yaml
+      - for file in templates/rust-service/.woodpecker/*.yaml; do woodpecker-cli lint "$file" || exit 1; done
 
   # The template must stay a working service: generate one with the script and run the checks of a service's CI.
   - name: template
@@ -41,6 +42,7 @@ steps:
     commands:
       - sh templates/test-new-service.sh
       - sh templates/test-masz-base.sh
+      - sh templates/test-release-steps.sh
       - sh templates/new-service.sh ci-check CIC /tmp/ci-check
       - cd /tmp/ci-check
       - rustup component add rustfmt clippy

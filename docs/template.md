@@ -2,7 +2,7 @@
 
 [← Dokumentacja](README.md)
 
-Stan na: 2026-12-25. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
+Stan na: 2026-12-30. Szablon leży w [templates/rust-service](../templates/rust-service/) i jest zwykłym,
 kompilowalnym crate'em `cori-service-template`. CI tego repo zakłada z niego usługę skryptem i przepuszcza ją przez
 format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i `cargo-deny`, więc szablon nie może się zepsuć niezauważony. Powstał z pierwszej usługi
 (`PioxolotlCori/discord`); sprawdzony na repo próbnym `PioxolotlCori/template-trial`.
@@ -21,7 +21,7 @@ format, clippy, testy (`cargo-nextest` z raportem JUnit i testy dokumentacji) i 
 | `openspec/`, `.masz/config.toml` | specyfikacja w formacie OpenSpec (wymagania `SVC-NNN`, scenariusze `SVC-NNN.n`) i ustawienia maszynowni z pakietem `rust` | maszynownia, ADR 0004, 0005, 0014 |
 | `.config/nextest.toml` | profil `ci` z raportem JUnit (`target/nextest/ci/junit.xml`) dla `masz check` U4 | [rust.md](rust.md), „Testy” |
 | `Dockerfile` | `cargo auditable build` (crate'y Rusta widoczne w SBOM obrazu), distroless `nonroot`, `HEALTHCHECK` przez binarkę | [rust.md](rust.md), „Kontenery” |
-| `.woodpecker.yaml` | format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` z wersji maszynowni przypiętej w `.masz/wersje.toml`, krok `wersje` (znacznik „dirty”), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`; binarka wydania w kroku `build`, obraz tylko ją kopiuje (`BINARY_FROM=prebuilt`); w PR obraz bez wypychania tylko przy zmianie przepisu obrazu, na `main` obraz, skan i SBOM | [security.md](security.md) |
+| `.woodpecker/` | `ci.yaml`: format, clippy ×2, testy przez `cargo-nextest` i testy dokumentacji, `masz check` z wersji maszynowni przypiętej w `.masz/wersje.toml`, krok `wersje` (znacznik „dirty”), `cargo-deny` z gotowej binarki, markdown, `gitleaks`, `trivy`, z pamięcią podręczną kompilacji; `release.yaml`: na `main` binarka wydania w kroku `build`, obraz, który tylko ją kopiuje (`BINARY_FROM=prebuilt`), skan i SBOM; `publish.yaml`: etykieta `main`; `image-pr.yaml`: w PR obraz bez wypychania, tylko przy zmianie przepisu obrazu | [security.md](security.md) |
 | `assets/cori.css` | wzorcowy arkusz stylów stron usług (jasny i ciemny motyw, składniki); kopiowany bez zmian, gdy usługa ma strony | [ui.md](ui.md) |
 | `docs/` | `arch.md`, `adr/`, `howto/instalacja.md`, `roadmapa.md` (układ maszynowni; specyfikacja w `openspec/`) | definicja „gotowe”, punkt 5 |
 | `AGENTS.md`, `README.md`, `SECURITY.md`, `CHANGELOG.md`, `service.app.yaml`, `renovate.json5` | zasady dla agentów, opis, zgłaszanie podatności, lista zmian z `git-cliff`, manifest dla Atlasa (rodzaj `kind: service`; dozwolone: `infra`, `service`, `site`, `tool` ze `schemas/service.app.schema.json` w InfraAutomation), aktualizacje | |
@@ -55,6 +55,9 @@ dopisuj, zmień nazwę. Nazwy stacków i jednostek sprawdza osobno CI InfraAutom
    Bez niego krok klonowania jest czerwony. Powód: token GitHuba w Woodpeckerze odnawia się co 8 godzin i stary od razu
    przestaje działać, więc potok czekający w kolejce nie mógł pobrać kodu. Wymiana klucza: usuń sekret i deploy key,
    uruchom skrypt ponownie.
+   Na koniec `python templates/ci-setup.py PioxolotlCori/cori-<nazwa>`: włącza „trusted volumes” (bez tego potok
+   z pamięcią podręczną nie ruszy; zgoda Piotrka z 30.12.2026 obejmuje repozytoria usług), ustawia limit 60 min i
+   sprawdza, czy są sekrety `clone_ssh_key` i `ghcr_token` (same nazwy). Z `--check` tylko sprawdza.
 4. **Kod z szablonu:** `templates/new-service.sh <nazwa> <PREFIKS> <katalog>`, np.
    `new-service.sh scheduler HRM ../cori-scheduler` (przedrostek `cori-` w `<nazwa>` się nie podwaja).
    Skrypt kopiuje cały szablon (także `openspec/`, `.masz/`, `.config/`) i podmienia nazwę crate'a, obrazu i repo
@@ -93,23 +96,42 @@ dopisuj, zmień nazwę. Nazwy stacków i jednostek sprawdza osobno CI InfraAutom
 
 ## Kolejność tagów obrazu wydania
 
-Krok `image` wypycha do GHCR tylko tag `sha-<commit>`. Krok `digest` (regctl, Apache-2.0, przypięty obraz z digestem)
-odczytuje raz jego digest do pliku `image.digest`. Skan trivy sprawdza obraz po digeście (`repo@digest`), a dopiero krok
-`tag-main` kopiuje ten sam digest do tagu `main` i sprawdza, że `main` wskazuje ten digest. Po digeście, nie po tagu,
-żeby nadpisanie tagu `sha-` między skanem a kopią nie dało tagowi `main` obrazu, którego nie przeskanowano. Powód
-całości: deployer w InfraAutomation czyta z rejestru digest tagu `main` i wdraża go sam, więc czerwony skan nie może
-zostawić tam nowego obrazu.
+Po scaleniu ruszają naraz dwa workflow, a trzeci czeka na oba:
 
-Tag `main` nie cofa się i nie przeskakuje na starszy commit: po skanie krok `main-revision` czyta z obrazu pod `main`
-etykietę `org.opencontainers.image.revision`, a krok `main-order` (obraz z gitem, na pełnym klonie, bez poświadczeń)
-pozwala przestawić `main` tylko wtedy, gdy ten commit jest przodkiem commitu potoku (albo nim samym) albo `main` jeszcze
-nie istnieje. W przeciwnym razie `tag-main` wypisuje, że nowszy commit jest już wydany, i kończy się kodem 0 bez
-kopiowania. Powód: ponowienie starego potoku albo wolniejszy potok starszego commitu zastąpiłby nowsze wydanie
-(`git ls-remote` głowy `main` nie wchodzi w grę, bo krok nie ma dostępu do prywatnego repozytorium). Cofnięcie wydania to
-commit odwracający zmianę, nie ponowienie starego potoku. Sekret `ghcr_token` jest w pięciu krokach: `image`, `digest`,
-`image-scan-and-sbom`, `main-revision` i `tag-main`; kroki regctl logują się do pliku konfiguracji istniejącego tylko
-na czas kroku (`umask 077`, `trap ... EXIT`). Nowy tag dochodzi bez wypychania warstw (kopia w obrębie jednego
-repozytorium).
+1. **`ci.yaml`**: pełne kontrole. Testów zielonego PR-a nie pomijamy na `main`: z pamięcią podręczną kończą się i tak przed
+   `release.yaml`, więc pominięcie niczego by nie skróciło, a wymagałoby osobnego klucza do statusów GitHuba.
+2. **`release.yaml`**, kroki `build`, `image`, `digest`, `image-scan-and-sbom`, `scanned`: buduje obraz, wypycha go tylko
+   pod `sha-<commit>`, odczytuje raz jego digest, skanuje obraz po digeście i dopiero po zielonym skanie nadaje temu
+   samemu digestowi etykietę `scanned-<12 znaków commitu>-<numer potoku>`. Workflow nie mają wspólnego katalogu, więc ta
+   etykieta mówi następnemu, co przeskanowano. Ponowiony potok ma nowy numer, więc i nową etykietę.
+3. **`publish.yaml`** (`depends_on: [ci, release]`), kroki `history` i `tag-main`: przestawia `main` na digest spod etykiety
+   `scanned-...` tego potoku.
+
+Deployer w InfraAutomation czyta z rejestru digest tagu `main` i wdraża go sam, więc czerwony test albo skan nie może
+zostawić tam nowego obrazu. Wszystko idzie po digeście, nie po `sha-...`, żeby nadpisanie tej etykiety po skanie nie dało
+tagowi `main` obrazu, którego nie przeskanowano. Obrazu znanego tylko z etykiety `sha-...` albo `scanned-...` nie wdrażaj
+ręcznie: testy tego commitu mogły być czerwone.
+
+Tag `main` nie cofa się i nie przeskakuje w bok. Krok `history` (obraz z gitem, pełny klon, bez poświadczeń) zapisuje listę
+przodków commitu i listę wszystkich commitów, które zna klon. `tag-main` czyta z obrazu pod `main` etykietę
+`org.opencontainers.image.revision` i:
+
+- **przestawia `main`**, gdy ten commit jest przodkiem commitu potoku (albo nim samym) albo `main` jeszcze nie ma,
+- **kończy się zielono bez zmiany**, gdy klon zna ten commit, ale nie jest on przodkiem: nowszy commit jest już wydany albo
+  ktoś ponowił stary potok,
+- **jest czerwony** (do przejrzenia przez człowieka) przy każdym błędzie rejestru (sieć, logowanie, 5xx, urwana lista
+  etykiet; nigdy nie znaczy to „brak `main`”), gdy pod `main` nie ma etykiety z pełnym SHA, gdy klon nie zna tego
+  commitu (tak kończy się wolniejszy potok starszego commitu; to bezpieczne) albo gdy obraz ze skanu ma inny commit
+  w etykiecie `revision` niż potok.
+
+Tuż przed kopiowaniem czyta `main` jeszcze raz. Jeśli się zmienił, nie przestawia go i jest czerwony („main changed during
+this release, re-run this pipeline”): ponów potok; gdy wygrał nowszy commit, ponowienie skończy się zielono bez zmiany.
+Ryzyko, które zostaje: kilka milisekund między tym odczytem a kopią, bo rejestr nie ma operacji „przestaw, jeśli wciąż
+wskazuje X”. Cofnięcie wydania to commit odwracający zmianę, nie ponowienie starego potoku.
+
+Sekret `ghcr_token` jest w pięciu krokach: `image`, `digest`, `image-scan-and-sbom`, `scanned` i `tag-main`; kroki regctl
+logują się do pliku istniejącego tylko na czas kroku (`umask 077`, `trap ... EXIT`). Nowa etykieta dochodzi bez wypychania
+warstw. Test skryptów `scanned`, `history` i `tag-main` z podstawionym rejestrem: `templates/test-release-steps.sh`.
 
 **Duży plik w obrazie, który się nie zmienia** (program Claude 320 MB w `cori-discord`, ONNX Runtime 30 MB
 w `cori-kernel`): zwykły Kaniko zapisuje w warstwie bieżące daty, więc przy każdym wydaniu powstaje nowa warstwa
@@ -129,19 +151,6 @@ uzna starą stronę za aktualną. `cori-learning` liczy `ETag` z treści, więc 
 
 Pomiar w `cori-discord` (30.12.2026): pobranie samej zmiany 39 s, pobranie całości tego samego dnia 85 s przy spokojnym
 dysku i 219 s przy zajętym.
-
-Krok `main-order` jest czerwony (do przejrzenia przez człowieka), gdy etykieta obrazu pod `main` nie jest pełnym SHA
-albo gdy git nie umie porównać commitów (kod 128): wolniejszy potok starszego commitu, którego klon nie zna nowszego
-commitu, kończy się więc czerwono. To bezpieczne, bo `main` zostaje bez zmian. `main-revision` jest czerwony przy każdym
-błędzie rejestru (sieć, logowanie, 5xx), nigdy nie jest odczytywany jako „brak `main`”. Krok `digest` sprawdza, że obraz
-ma etykietę `revision` równą commitowi potoku. Tuż przed kopiowaniem `tag-main` czyta `main` jeszcze raz: jeśli
-etykieta zmieniła się od kroku `main-order`, nie przestawia tagu i kończy się czerwono (kod 1, „main changed during this
-release; re-run this pipeline”). Ryzyko rezydualne: kilka milisekund między tym
-odczytem a kopią, bo rejestr nie ma operacji „przestaw, jeśli wciąż wskazuje X”.
-
-Czerwony `tag-main` przy zielonym skanie = ponów potok (jeśli wygrał nowszy commit, ponowienie i tak skończy się zielono
-bez zmiany, bo `main-order` uzna, że `main` nie jest przodkiem: `git merge-base` da kod 1); deployer nie zobaczy nowego obrazu, dopóki `main` się nie
-przesunie. Ponowienie starego potoku na `main` nie cofa już `main` (krok `main-order` to blokuje).
 
 ## Z czym porównuje krok `masz`
 
@@ -186,24 +195,26 @@ w repo, które jeszcze na nie nie przeszło.
 ## Pamięć podręczna kompilacji
 
 `nas-vm` ma 3 vCPU (limit 2 CPU i 3 GiB na krok), a potoki z etykietą `pool: cori` idą zwykle na `pioxokomp`, więc zysk
-daje tylko mniej kompilacji. Bot ma pamięć podręczną w nazwanych wolumenach Dockera dla kontroli; potok `main` spadł
-z 28 do 9,4 min (18.12.2026, jeszcze z pamięcią także w budowie wydania; nowy czas do zmierzenia po rozdzieleniu). Szablon jej nie włącza,
-bo wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze, a to zmiana uprawnień: decyzja Piotrka dla
-każdego repo (ryzyko: potok może zamontować dowolną ścieżkę `nas-vm`, także gniazdo Dockera). Po zgodzie:
-`PATCH /api/repos/<id>` z `{"trusted": {"volumes": true}}` i w kroku `check` (tylko tam) wolumeny
-`cori-ci-<repo>-registry:/usr/local/cargo/registry` i `cori-ci-<repo>-target:/cache/target` oraz
-`CARGO_TARGET_DIR: /cache/target` (wzór: `PioxolotlCori/discord`). Potoki PR-ów (także gałęzie tego samego repo, np.
-Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do tych wolumenów, więc repo z wolumenami **musi
-rozdzielić potok na trzy workflow** w `.woodpecker/`: `ci.yaml` (kontrole, wolno mu mieć wolumeny, także `uv`),
-`release.yaml` (tylko `push` i `manual` na `main`, rusza od razu obok kontroli, kroki `build` i `image`, bez żadnych
-wolumenów, `CARGO_TARGET_DIR: /tmp/target`, kopiowanie `/tmp/target/release/...`; daje tylko etykietę `sha-<commit>`) i
-`publish.yaml` (`depends_on: [ci, release]`, kroki `digest`, `image-scan-and-sbom`, `main-revision`, `main-order`,
-`tag-main`, bez wolumenów; tylko on przesuwa etykietę `main`, za którą idzie automat wdrożeń). Każdy workflow ma własny,
-czysty klon i katalog roboczy, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu wydania. Samo
-usunięcie wolumenów z kroku `build` nie wystarcza, bo `check`, `masz` i `wersje` dzielą z nim katalog roboczy (odstępstwo
-O-18). Zaufane wolumeny to osobne ryzyko: potok PR-a może zamontować dowolną ścieżkę agenta (`nas-vm`, `pioxokomp`).
+daje tylko mniej kompilacji. Szablon trzyma ją w nazwanych wolumenach Dockera na agencie: `cori-ci-<repo>-registry`,
+`cori-ci-<repo>-target` i `cori-ci-<repo>-uv`. Wolumeny wymagają ustawienia repo „trusted volumes” w Woodpeckerze
+(`templates/ci-setup.py`). To zmiana uprawnień: potok, także z PR-a, może wtedy zamontować dowolną ścieżkę agenta
+(`nas-vm`, `pioxokomp`), również gniazdo Dockera. Piotrek zgodził się na to dla repozytoriów usług 30.12.2026
+(odstępstwo O-18).
+
+**Limit 4 GB na repo.** Gdy katalog `target` przekroczy 4096 MB, krok `check` czyści go i kompiluje od zera; rozmiar wypisuje
+w logu (`cache: ... MB`). Jeśli dana usługa przekracza limit w każdym potoku, pamięć nic jej nie daje: podnieś limit w jej
+`ci.yaml` i sprawdź wolne miejsce na `nas-vm`. Mniejszy katalog dają też `CARGO_INCREMENTAL=0` (crate'y usługi i tak
+powstają od nowa) i `CARGO_PROFILE_DEV_DEBUG=line-tables-only` (ślad błędu dalej pokazuje plik i wiersz). Limit nie obejmuje
+`registry` i `uv`, a wolumenów usuniętych usług nic samo nie sprząta.
+
+Potoki PR-ów (także gałęzie tego samego repo, np. Renovate: Woodpecker wymaga zatwierdzenia tylko dla forków) zapisują do
+tych wolumenów, dlatego montuje je **tylko `ci.yaml`**. `release.yaml`, `publish.yaml` i `image-pr.yaml` nie mają żadnych
+wolumenów, a każdy workflow ma własny, czysty klon, więc to, co PR zapisał w pamięci podręcznej, nie dotrze do obrazu
+wydania (pilnuje tego `templates/test-release-steps.sh`). Samo usunięcie wolumenów z kroku `build` nie wystarczyłoby,
+gdyby dzielił katalog roboczy z `check`.
+
 Każdy krok, który montuje wspólny wolumen (dziś `check`, w `standards` `template`), musi wziąć blokadę i odświeżyć
-źródła (wzór: `.woodpecker/ci.yaml` w `discord` i `kernel`): po wszystkim, co wolumenu nie potrzebuje (apt, `rustup`,
+źródła (wzór: `ci.yaml` szablonu): po wszystkim, co wolumenu nie potrzebuje (apt, `rustup`,
 pobranie narzędzi), `exec 9>>/cache/target/.ci-lock`, `flock -w 1800 9` (limit potoku to 60 min, a czekający krok
 trzyma slot agenta), potem `find . -path ./.git -prune -o -path ./target -prune -o -type f -exec touch {} +` i
 `cargo clean --locked -p <każdy członek workspace'u>` (lista z `cargo tree --workspace --depth 0 --prefix none
@@ -221,15 +232,19 @@ zmian. Krok `template` tego repo buduje z `CARGO_TARGET_DIR=/cache/target` (wolu
 Piotrka 20.12.2026) i sprawdza `test -s target/nextest/ci/junit.xml`, więc podbicie nextest, które zmieni to zachowanie,
 obleje CI tutaj, a nie w potoku usługi.
 
-Kroki z `uv`/`uvx` usługi (np. `masz`, `wersje`) na tych samych zasadach dostają wolumen `cori-ci-<repo>-uv:/cache/uv` i
-zmienne `UV_CACHE_DIR=/cache/uv/cache`, `UV_PYTHON_INSTALL_DIR=/cache/uv/python`, `UV_LINK_MODE=copy` (wzór:
-`PioxolotlCori/maszynownia`). Bez tego każdy potok pobiera od nowa paczki, repo z gita i Pythona; poza domem, przez
+Kroki z `uv`/`uvx` usługi (np. `masz`, `wersje`) na tych samych zasadach mają wolumen `cori-ci-<repo>-uv:/cache/uv` i
+zmienne `UV_CACHE_DIR=/cache/uv/cache`, `UV_PYTHON_INSTALL_DIR=/cache/uv/python`, `UV_LINK_MODE=copy`. Bez tego każdy potok pobiera od nowa paczki, repo z gita i Pythona; poza domem, przez
 tunel, potok maszynowni trwał przez to ok. dwóch minut zamiast ok. pół minuty. `uv` sam blokuje pamięć podręczną,
 więc równoległe kroki mogą jej używać naraz. Ryzyko, które zostaje: potoki PR-ów i `main` piszą do tych samych
 wolumenów, więc krok z PR-a może zostawić w nich coś, co potem przeczyta `main` (`uv sync --frozen` sprawdza skróty
 z `uv.lock`, ale `uvx --from git+…` i katalog `target` już nie). Akceptowalne, póki PR-y robią tylko konta
 `PioxolotlCori` i `Pioxolotl`, a PR-y z forków czekają na zatwierdzenie w Woodpeckerze; po zmianie któregoś z tych
 warunków wolumeny trzeba rozdzielić na PR i `main`.
+
+**Przeniesienie starszej usługi** (jeden plik `.woodpecker.yaml`): w klonie usługi na gałęzi uruchom z klonu `standards`
+`python templates/split-pipeline.py <klon usługi>`. Skrypt zakłada `.woodpecker/`, przenosi serwer testowy i własne kroki
+kontroli, a czego nie umie, wypisuje jako `TODO`. Przed wypchnięciem: `python templates/ci-setup.py PioxolotlCori/<repo>`.
+Nazwa statusu w PR zmienia się z `ci/woodpecker/pr/woodpecker` na `ci/woodpecker/pr/ci`.
 
 ## Czego szablon nie ma i jak to dołożyć
 

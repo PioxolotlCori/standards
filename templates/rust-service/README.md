@@ -31,12 +31,14 @@ cargo test --locked --all-features --doc
 masz check --base --junit target/nextest/ci/junit.xml     # maszynownia (uvx --from git+https://github.com/PioxolotlCori/maszynownia@<sha> masz)
 cargo deny --locked check
 podman run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 dir . --redact --no-banner
-podman run --rm -v "$PWD:/w" -w /w docker.io/woodpeckerci/woodpecker-cli:v3.21.0 lint .woodpecker.yaml
+podman run --rm -v "$PWD:/w" -w /w docker.io/woodpeckerci/woodpecker-cli:v3.21.0 lint .woodpecker
 podman run --rm -v "$PWD:/app" -w /app docker.io/orhunp/git-cliff --output CHANGELOG.md   # lista zmian z commitów
 ```
 
-Potok CI: [.woodpecker.yaml](.woodpecker.yaml) (format, clippy, testy przez `cargo-nextest`, `masz check`, `cargo-deny`, `gitleaks`, `trivy`; w PR obraz
-budowany bez wypychania, na `main` obraz do GHCR, skan obrazu i SBOM).
+Potok CI w [.woodpecker/](.woodpecker/), cztery części: `ci.yaml` (format, clippy, testy przez `cargo-nextest`, `masz check`, `cargo-deny`,
+`gitleaks`, `trivy`), `release.yaml` (na `main`: obraz do GHCR, skan i SBOM, obok kontroli), `publish.yaml` (etykieta
+`main` obrazu, gdy obie poprzednie są zielone) i `image-pr.yaml` (PR, który zmienia przepis obrazu: budowa bez
+wypychania).
 
 ## Znane odstępstwa
 

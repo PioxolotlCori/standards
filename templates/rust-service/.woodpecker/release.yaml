@@ -1,0 +1,125 @@
+# Image of cori-service-template: build, push under `sha-<commit>`, scan (Woodpecker on ci.maszlanka.pl). Separate workflow
+# on purpose: own clean clone, NO cache volumes. What pull requests write to the cache volumes of `ci` therefore cannot
+# reach this image. Do not add volumes to this file (standards: docs/deviations.md, O-18).
+# It runs beside `ci`, so the scan is ready when the tests end. It never touches the tag `main`, which the deployer
+# follows: that is `publish.yaml`, after both workflows are green. An image known only by its tag `sha-...` or
+# `scanned-...` may come from a commit with red tests: never deploy it by hand.
+labels:
+  pool: cori
+
+when:
+  - event: [push, manual]
+    branch: main
+
+# Own clean clone of this workflow (Woodpecker gives every workflow its own workspace).
+clone:
+  git:
+    image: docker.io/woodpeckerci/plugin-git:2.12.1@sha256:b8d2401997be68ec25d62bd753fe5d30236e029fe007a5e823177e0e485ae205
+    settings:
+      partial: false
+      depth: 0
+      fetch-target-branch: true
+      # Own read-only deploy key instead of the forge token: that token is replaced every 8 hours and
+      # the old one stops working at once, so a pipeline waiting in the queue could not clone.
+      use-ssh: true
+      ssh-key-private: {from_secret: clone_ssh_key}
+      ssh-host-key: github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+
+variables:
+  - &rust_image docker.io/library/rust:1.100.1-trixie@sha256:a3425cc9e3be1e8aca3742fa9d3e149779c8c53f444da067f6747d5d0d6af882
+  - &kaniko_image docker.io/woodpeckerci/plugin-kaniko:2.3.5@sha256:a481d1dbf661af90b6781735438a35c7b03a9d20510a8b4e5aa16166ea609e0b
+  # regclient regctl (Apache-2.0): reads and tags an image in the registry, without pulling layers.
+  - &regctl_image ghcr.io/regclient/regctl:v0.12.0-alpine@sha256:9e642a78893563b4c1d067b7bd2b633a49159811558028ac96218519eb211a24
+  - &trivy_image ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+steps:
+  # Release binary for the image, compiled once in CI (not inside Kaniko), from zero: no volumes, target outside the
+  # workspace (so it never lands in the Kaniko context).
+  - name: build
+    image: *rust_image
+    environment:
+      CARGO_TARGET_DIR: /tmp/target
+    commands:
+      - curl -fsSL -o /tmp/auditable.tar.xz https://github.com/rust-secure-code/cargo-auditable/releases/download/v0.7.8/cargo-auditable-x86_64-unknown-linux-musl.tar.xz
+      - echo "6de0005fc0d414551da45d679bca258565d521ff8ee51c9da10ceed6b957a033  /tmp/auditable.tar.xz" | sha256sum -c -
+      - tar -xJf /tmp/auditable.tar.xz -C /usr/local/cargo/bin --strip-components=1 cargo-auditable-x86_64-unknown-linux-musl/cargo-auditable
+      - cargo auditable build --release --locked
+      - mkdir -p dist && cp /tmp/target/release/cori-service-template dist/
+
+  - name: image
+    depends_on: [build]
+    image: *kaniko_image
+    settings:
+      registry: ghcr.io
+      repo: pioxolotlcori/service-template
+      # Only the tag `sha-<commit>` of this commit (movable, so later steps use its digest).
+      tags:
+        - sha-${CI_COMMIT_SHA:0:12}
+      dockerfile: Dockerfile
+      context: .
+      build_args:
+        - REVISION=${CI_COMMIT_SHA}
+        - BINARY_FROM=prebuilt
+      username: PioxolotlCori
+      password:
+        from_secret: ghcr_token
+
+  # The digest of the image just pushed, read once: the scan and the tag `scanned-...` both use this digest, not the
+  # movable tag `sha-...`, so overwriting that tag in the meantime cannot pass off an image that was not scanned.
+  # The image must carry this commit as its revision label. The registry login of the regctl steps goes to a file that
+  # exists only for the step (umask 077, removed on exit).
+  - name: digest
+    depends_on: [image]
+    image: *regctl_image
+    environment:
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - |
+        set -e
+        umask 077
+        export REGCTL_CONFIG=/tmp/regctl-config.json
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
+        test -n "$GHCR_TOKEN"
+        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        regctl image digest ghcr.io/pioxolotlcori/service-template:sha-${CI_COMMIT_SHA:0:12} > image.digest
+        grep -Eq '^sha256:[0-9a-f]{64}$' image.digest
+        cat image.digest
+        rev="$(regctl image config "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
+        if [ "$rev" != "$CI_COMMIT_SHA" ]; then echo "ERROR: the image has revision label '$rev', not $CI_COMMIT_SHA"; exit 1; fi
+
+  - name: image-scan-and-sbom
+    depends_on: [digest]
+    image: *trivy_image
+    environment:
+      TRIVY_USERNAME: PioxolotlCori
+      TRIVY_PASSWORD:
+        from_secret: ghcr_token
+    commands:
+      - trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
+      - trivy image --format cyclonedx --output sbom.cdx.json "ghcr.io/pioxolotlcori/service-template@$(cat image.digest)"
+      - echo "SBOM components:" && grep -c '"bom-ref"' sbom.cdx.json
+      - echo "Rust crates in SBOM:" && grep -o '"purl":[[:space:]]*"pkg:cargo/[^"]*"' sbom.cdx.json | sort -u | wc -l
+
+  # After a green scan the scanned digest gets a tag of this commit and this pipeline: workflows share no files, so this
+  # tag tells `publish.yaml` which digest was scanned. A re-run is a new pipeline with a new number, hence a new tag.
+  - name: scanned
+    depends_on: [image-scan-and-sbom]
+    image: *regctl_image
+    environment:
+      GHCR_TOKEN:
+        from_secret: ghcr_token
+    commands:
+      - |
+        set -eu
+        umask 077
+        export REGCTL_CONFIG=/tmp/regctl-config.json
+        trap 'rm -f "$REGCTL_CONFIG"' EXIT INT TERM
+        test -n "$GHCR_TOKEN"
+        printf '%s' "$GHCR_TOKEN" | regctl registry login ghcr.io -u PioxolotlCori --pass-stdin
+        repo=ghcr.io/pioxolotlcori/service-template
+        scanned="scanned-$(printf %.12s "$CI_COMMIT_SHA")-$CI_PIPELINE_NUMBER"
+        d="$(cat image.digest)"
+        regctl image copy "$repo@$d" "$repo:$scanned"
+        test "$(regctl image digest "$repo:$scanned")" = "$d"
+        echo "$scanned is $d"
