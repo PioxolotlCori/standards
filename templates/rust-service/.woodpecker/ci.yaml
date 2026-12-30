@@ -74,11 +74,13 @@ steps:
         pkgs="$(cargo tree --locked --workspace --depth 0 --prefix none --format '{p}' | awk 'NF { printf " -p %s", $1 }')"
         test -n "$pkgs"
         cargo clean --locked $pkgs
-      # Cap the cache: above 4 GB start from scratch (one cold build). About 16 services share the disk of nas-vm.
+      # Cap the cache: above 4 GB, or with less than 10 GB free on the disk of the agent, start from scratch (one cold
+      # build). About 16 services share the small disk of nas-vm.
       - |
         size="$(du -sm /cache/target | cut -f1)"
-        echo "cache: $size MB, limit 4096"
-        if [ "$size" -gt 4096 ]; then rm -rf /cache/target/*; fi
+        free="$(df -Pm /cache/target | awk 'NR == 2 { print $4 }')"
+        echo "cache: $size MB, limit 4096; free on the disk: $free MB, at least 10240"
+        if [ "$size" -gt 4096 ] || [ "$free" -lt 10240 ]; then rm -rf /cache/target/*; fi
       - cargo fmt --check
       - cargo clippy --locked --all-targets -- -D warnings
       - cargo clippy --locked --all-targets --all-features -- -D warnings
