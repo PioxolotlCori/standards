@@ -2,6 +2,12 @@
 
 Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i dokumentacji standardu, od najnowszych.
 
+## 2026-12-30
+
+- Dokumentacja: nowa strona `docs/documentation.md` (standard dokumentacji usług: co i gdzie, co pilnuje zgodności,
+  zasady diagramów). Reguły w `masz check`, która by je wymuszała, jeszcze nie ma.
+- Szablon usługi: `docs/arch.md` ma dwa obowiązkowe diagramy Mermaid (składniki i przepływ).
+
 ## 2026-12-29
 
 - Szablon usługi: krok `masz` przy `push` na `main` i przy uruchomieniu ręcznym porównuje z pierwszym rodzicem commita

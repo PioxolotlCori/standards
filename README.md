@@ -13,6 +13,7 @@ zmienia się tylko przez PR. Szablon usługi w Rust sprawdza CI tego repo i repo
 | Plik | Co w nim |
 |---|---|
 | [docs/](docs/README.md) | standard Rusta, bezpieczeństwo i zgodność, rejestr odstępstw, opis szablonu |
+| [docs/documentation.md](docs/documentation.md) | standard dokumentacji usług, w tym obowiązkowe diagramy |
 | [templates/rust-service/](templates/rust-service/) | szablon repozytorium usługi w Rust (kompilowalny crate) |
 | [templates/new-service.sh](templates/new-service.sh) | zakłada nowe repo z szablonu: nazwa, prefiks scenariuszy, katalog |
 | [AGENTS.md](AGENTS.md) | zasady dla agentów pracujących w tym repo |
