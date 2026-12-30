@@ -4,6 +4,9 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 ## 2026-12-30
 
+- Licznik użycia funkcji: nowy rozdział `docs/usage.md`, moduł `usage` w szablonie usługi (zamknięta lista funkcji,
+  magazyn w pliku dla usług bez bazy, lista nieużywanych od 90 dni) ze specyfikacją `licznik-uzycia` i testami, punkt
+  w definicji „gotowe”. Istniejące usługi dokładają go przy kolejnych zmianach.
 - Rejestr odstępstw: wpis o stronie `cori-swm` (O-29), a w O-20 informacja, że testy w przeglądarce ma już pierwsza usługa.
 - Szablon usługi: potok w czterech plikach `.woodpecker/` zamiast jednego `.woodpecker.yaml`. Kontrole (`ci.yaml`) mają
   pamięć podręczną kompilacji w wolumenach (limit 4 GB na repo), obraz powstaje i jest skanowany obok testów

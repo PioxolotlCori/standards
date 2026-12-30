@@ -225,7 +225,8 @@ Zmiana jest gotowa, gdy:
 5. README, OpenAPI, schematy zdarzeń, karta w Atlasie i `docs/howto/instalacja.md` są aktualne;
 6. obraz ma SBOM, a od K1 także podpis;
 7. wersja jest wdrożona i widoczna w Atlasie;
-8. kryterium „gotowe gdy” z roadmapy jest zmierzone, a wynik zapisany.
+8. kryterium „gotowe gdy” z roadmapy jest zmierzone, a wynik zapisany;
+9. nowa funkcja ma nazwę na liście licznika użycia ([usage.md](usage.md)).
 
 ## Własny checker
 

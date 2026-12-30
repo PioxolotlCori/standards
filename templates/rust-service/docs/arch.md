@@ -14,6 +14,7 @@ diagramie składników.
 | `logging` | biblioteka | co hak paniki zapisuje w logu: tylko miejsce (plik, wiersz, kolumna) |
 | `config` | biblioteka | konfiguracja ze źródła nazwanych wartości (środowisko albo mapa w testach) |
 | `health` | biblioteka | plik bicia serca i jego sprawdzenie |
+| `usage` | biblioteka | licznik użycia funkcji: zamknięta lista, raport nieużywanych; usługa podłącza go przy pierwszej funkcji |
 
 ```mermaid
 flowchart LR
