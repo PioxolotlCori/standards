@@ -6,7 +6,7 @@ Zmiany szablonu usługi (`templates/rust-service`, `templates/new-service.sh`) i
 
 - Nowe repo usługi: `templates/hooks-setup.py` sprawdza i zakłada webhooki na GitHubie, do Atlasa (`push`) i do deployera
   (`status`), zamiast ręcznego `gh api` z `docs/template.md`. Istniejące repozytoria można nim sprawdzić (`--check`).
-- Nazwy repozytoriów: słowa `android` i `chat`. Rejestr odstępstw: O-30, aplikacja `cori-android` w Kotlinie bez szablonu.
+- Nazwy repozytoriów: słowa `android` i `chat`. Rejestr odstępstw: O-30, aplikacja `cori-android` w Kotlinie bez szablonu. O-31, zapytania SQL w `cori-chat`.
 - Szablon usługi: maszynownia `v0.7.0`. Do przyjęcia wystarcza recenzja innego modelu niż autorka, a przy najwyższej klasie
   ryzyka notatka mówi, co sprawdzono pod kątem bezpieczeństwa. Istniejące usługi podbijają wersję przy kolejnych zmianach.
 
